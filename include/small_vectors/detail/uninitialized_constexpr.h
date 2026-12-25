@@ -22,16 +22,23 @@ inline constexpr auto udistance(iterator first, iterator last) noexcept
 
 template<concepts::unsigned_arithmetic_integral size_type, typename iterator>
   requires(not concepts::unsigned_arithmetic_integral<iterator>)
-inline constexpr auto unext(iterator ptr, size_type offset) noexcept
+inline constexpr auto unext(iterator ptr [[clang::lifetimebound]], size_type offset) noexcept
   {
-  return std::next(ptr, static_cast<ptrdiff_t>(offset));
+  std::advance(ptr, static_cast<ptrdiff_t>(offset));
+  return ptr;
   }
+
+/// std::move_iterator is not known to the lifetime analysis of clang, so its result can not be tied to the argument
+template<concepts::unsigned_arithmetic_integral size_type, typename iterator>
+inline constexpr auto unext(std::move_iterator<iterator> ptr, size_type offset) noexcept
+  { return std::next(ptr, static_cast<ptrdiff_t>(offset)); }
 
 template<concepts::unsigned_arithmetic_integral size_type, typename iterator>
   requires(not concepts::unsigned_arithmetic_integral<iterator>)
-inline constexpr auto uprev(iterator ptr, size_type offset) noexcept
+inline constexpr auto uprev(iterator ptr [[clang::lifetimebound]], size_type offset) noexcept
   {
-  return std::prev(ptr, static_cast<ptrdiff_t>(offset));
+  std::advance(ptr, -static_cast<ptrdiff_t>(offset));
+  return ptr;
   }
 
 ///\brief no implicit convertion sum
@@ -138,7 +145,7 @@ inline constexpr void uninitialized_value_construct_n(
 
 template<typename iterator>
 inline constexpr auto uninitialized_value_construct(
-  iterator first, iterator last
+  iterator first, iterator last [[clang::lifetimebound]]
 ) noexcept(std::is_nothrow_constructible_v<iterator_value_type_t<iterator>>)
   {
   if(std::is_constant_evaluated())

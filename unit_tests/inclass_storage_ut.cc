@@ -163,8 +163,8 @@ struct test_pimpl
   test_pimpl & operator=(test_pimpl const &);
   test_pimpl & operator=(test_pimpl &&);
 
-  auto operator->() const noexcept -> forward_struct_t const *;
-  auto operator->() noexcept -> forward_struct_t *;
+  auto operator->() const noexcept [[clang::lifetimebound]] -> forward_struct_t const *;
+  auto operator->() noexcept [[clang::lifetimebound]] -> forward_struct_t *;
   };
 
 struct forward_struct_t

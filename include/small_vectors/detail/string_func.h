@@ -305,11 +305,14 @@ template<detail_concepts::vector_storage vector_storage>
 struct value_construct_t
   {
   [[nodiscard]]
-  small_vector_static_call_operator inline constexpr auto operator()(typename vector_storage::size_type sz
-  ) small_vector_static_call_operator_const->vector_storage
+  small_vector_static_call_operator inline constexpr auto
+    operator()(typename vector_storage::size_type sz) small_vector_static_call_operator_const->vector_storage
     {
     return uninitialized_construct<vector_storage>(
-      sz, [sz](auto * data) noexcept { return uninitialized_value_construct(data, data + sz); }
+      sz,
+      [sz](
+        auto * data [[clang::lifetimebound]]
+      ) noexcept { return uninitialized_value_construct(data, data + sz); }
     );
     }
   };

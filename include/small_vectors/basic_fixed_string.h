@@ -1,5 +1,6 @@
 #pragma once
 
+#include <small_vectors/detail/lifetime.h>
 #include <small_vectors/detail/safe_buffers.h>
 #include <small_vectors/concepts/concepts.h>
 #include <small_vectors/concepts/integral_or_byte.h>
@@ -142,18 +143,20 @@ basic_fixed_string
     }
 
   constexpr auto view() const noexcept [[clang::lifetimebound]] -> std::basic_string_view<char_type>
-    { return {&data_[0], N}; }
+    { return detail::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
 
   /// this is for use cases where basic_fixed_string is used as buffor with extra length and length must be determined
   /// by "\0"
   constexpr auto null_terminated_buffor_view() const noexcept [[clang::lifetimebound]]
   -> std::basic_string_view<char_type>
     {
-    return {&data_[0], std::char_traits<char_type>::length(&data_[0])};
+    return detail::tied_to(
+      *this, std::basic_string_view<char_type>{&data_[0], std::char_traits<char_type>::length(&data_[0])}
+    );
     }
 
   constexpr operator std::basic_string_view<char_type>() const noexcept [[clang::lifetimebound]]
-    { return {&data_[0], N}; }
+    { return detail::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
 
   constexpr auto operator<=>(basic_fixed_string<char_type, N> const &) const noexcept = default;
 

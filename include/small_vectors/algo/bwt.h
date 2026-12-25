@@ -30,9 +30,9 @@ struct encode_t
     std::sentinel_for<source_iterator> sentinel,
     std::weakly_incrementable out_iterator>
     requires std::indirectly_copyable<source_iterator, out_iterator>
-  small_vector_static_call_operator constexpr auto
-    operator()(source_iterator beg, sentinel end, out_iterator out) small_vector_static_call_operator_const noexcept
-    -> out_iterator
+  small_vector_static_call_operator constexpr auto operator()(
+    source_iterator beg, sentinel end, out_iterator out [[clang::lifetimebound]]
+  ) small_vector_static_call_operator_const noexcept -> out_iterator
     {
     namespace ranges = std::ranges;
     using char_type = std::iter_value_t<source_iterator>;
@@ -87,11 +87,10 @@ struct encode_t
     }
 
   template<std::ranges::contiguous_range contiguous_range, std::weakly_incrementable out_iterator>
-  small_vector_static_call_operator constexpr auto
-    operator()(contiguous_range const & range, out_iterator out) small_vector_static_call_operator_const noexcept
-    {
-    return operator()(std::ranges::begin(range), std::ranges::end(range), out);
-    }
+  small_vector_static_call_operator constexpr auto operator()(
+    contiguous_range const & range, out_iterator out [[clang::lifetimebound]]
+  ) small_vector_static_call_operator_const noexcept
+    { return operator()(std::ranges::begin(range), std::ranges::end(range), out); }
   };
 
 template<char end_char>
@@ -107,9 +106,9 @@ struct decode_t
     std::sentinel_for<source_iterator> sentinel,
     std::weakly_incrementable out_iterator>
     requires std::indirectly_copyable<source_iterator, out_iterator>
-  small_vector_static_call_operator constexpr auto
-    operator()(source_iterator beg, sentinel end, out_iterator out) small_vector_static_call_operator_const noexcept
-    -> out_iterator
+  small_vector_static_call_operator constexpr auto operator()(
+    source_iterator beg, sentinel end, out_iterator out [[clang::lifetimebound]]
+  ) small_vector_static_call_operator_const noexcept -> out_iterator
     {
     namespace ranges = std::ranges;
     using small_vectors::small_vector;
@@ -166,11 +165,10 @@ struct decode_t
     }
 
   template<std::ranges::contiguous_range contiguous_range, std::weakly_incrementable out_iterator>
-  small_vector_static_call_operator constexpr auto
-    operator()(contiguous_range const & range, out_iterator out) small_vector_static_call_operator_const noexcept
-    {
-    return operator()(std::ranges::begin(range), std::ranges::end(range), out);
-    }
+  small_vector_static_call_operator constexpr auto operator()(
+    contiguous_range const & range, out_iterator out [[clang::lifetimebound]]
+  ) small_vector_static_call_operator_const noexcept
+    { return operator()(std::ranges::begin(range), std::ranges::end(range), out); }
   };
 
 template<char end_char>

@@ -2449,7 +2449,8 @@ int main()
       auto constexpr elements = 20;
       using vector_type = small_vector<S, uint8_t, elements>;
 
-      int ctr = 0;
+      static int ctr;
+      ctr = 0;
       instance_counter = &ctr;
         {
         vector_type vec{}, vec2{};

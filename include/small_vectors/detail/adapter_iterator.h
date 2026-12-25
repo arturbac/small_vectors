@@ -9,7 +9,8 @@ namespace small_vectors::inline v3_3::detail
 /// \brief adapter for wrapping use of pointer arithmetic
 template<std::input_iterator Iterator>
   requires concepts::iterator_traits_defined<Iterator>
-struct adapter_iterator
+struct [[gsl::Pointer]]
+adapter_iterator
   {
   using iterator_type = Iterator;
   using traits_type = std::iterator_traits<iterator_type>;
@@ -25,7 +26,7 @@ struct adapter_iterator
 
   inline constexpr adapter_iterator() noexcept = default;
 
-  inline constexpr explicit adapter_iterator(iterator_type const & i) noexcept : current_(i) {}
+  inline constexpr explicit adapter_iterator(iterator_type i [[clang::lifetimebound]]) noexcept : current_(i) {}
 
   template<std::convertible_to<iterator_type> Iter>
   inline constexpr adapter_iterator(adapter_iterator<Iter> const & i) noexcept : current_{i.base()}

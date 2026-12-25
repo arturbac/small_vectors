@@ -342,7 +342,7 @@ small_vector : public conditional_trivial_reloc_base<V>
     auto ix{std::distance(cbegin(), itpos)};
     auto res = detail::emplace(*this, itpos, std::forward<Args>(args)...);
     detail::handle_error(res);
-    return std::next(begin(), ix);
+    return detail::tied_to(*this, std::next(begin(), ix));
     }
 
   inline constexpr void reserve(size_type new_cap)
@@ -547,19 +547,17 @@ inline constexpr auto insert(
   }
 
 template<typename V, typename S, uint64_t N, typename... Args>
-inline constexpr auto
-  emplace(small_vector<V, S, N> & vec, typename small_vector<V, S, N>::const_iterator itpos, Args &&... args) ->
-  typename small_vector<V, S, N>::iterator
-  {
-  return vec.emplace(itpos, std::forward<Args>(args)...);
-  }
+inline constexpr auto emplace(
+  small_vector<V, S, N> & vec [[clang::lifetimebound]],
+  typename small_vector<V, S, N>::const_iterator itpos,
+  Args &&... args
+) -> typename small_vector<V, S, N>::iterator
+  { return vec.emplace(itpos, std::forward<Args>(args)...); }
 
 template<typename V, typename S, uint64_t N, typename... Args>
-inline constexpr auto emplace_back(small_vector<V, S, N> & vec, Args &&... args) ->
+inline constexpr auto emplace_back(small_vector<V, S, N> & vec [[clang::lifetimebound]], Args &&... args) ->
   typename small_vector<V, S, N>::value_type &
-  {
-  return vec.emplace_back(std::forward<Args>(args)...);
-  }
+  { return vec.emplace_back(std::forward<Args>(args)...); }
 
 template<typename V, typename S, uint64_t N, typename T>
 inline constexpr void push_back(small_vector<V, S, N> & vec, T && value)
