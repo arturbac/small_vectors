@@ -336,7 +336,7 @@ struct [[clang::trivial_abi]] non_trivial
     return *this;
     }
 
-  constexpr non_trivial & operator++() noexcept
+  constexpr non_trivial & operator++() noexcept [[clang::lifetimebound]]
     {
     ++value_;
     return *this;
@@ -351,7 +351,7 @@ struct [[clang::trivial_abi]] non_trivial
   void swap(non_trivial & r) noexcept { std::swap(value_, r.value_); }
   };
 
-inline std::ostream & operator<<(std::ostream & stream, non_trivial const & v)
+inline std::ostream & operator<<(std::ostream & stream [[clang::lifetimebound]], non_trivial const & v)
   {
   stream << v.value_;
   return stream;
@@ -394,7 +394,7 @@ struct [[clang::trivial_abi]] non_trivial_ptr
     return *this;
     }
 
-  constexpr non_trivial_ptr & operator++() noexcept
+  constexpr non_trivial_ptr & operator++() noexcept [[clang::lifetimebound]]
     {
     assert(value_ != nullptr);
     ++*value_;
@@ -440,7 +440,7 @@ struct non_trivial_ptr_except
   constexpr non_trivial_ptr_except & operator=(non_trivial_ptr_except const & r) noexcept(false) = default;
   constexpr ~non_trivial_ptr_except() = default;
 
-  constexpr non_trivial_ptr_except & operator++() noexcept
+  constexpr non_trivial_ptr_except & operator++() noexcept [[clang::lifetimebound]]
     {
     ++obj;
     return *this;
@@ -464,7 +464,7 @@ struct non_trivial_ptr_except_copy
   constexpr non_trivial_ptr_except_copy & operator=(non_trivial_ptr_except_copy const & r) noexcept(false) = default;
   constexpr ~non_trivial_ptr_except_copy() = default;
 
-  constexpr non_trivial_ptr_except_copy & operator++() noexcept
+  constexpr non_trivial_ptr_except_copy & operator++() noexcept [[clang::lifetimebound]]
     {
     ++obj;
     return *this;
@@ -533,6 +533,6 @@ using non_trivial_throwing = non_trivial_throwing_tmpl<non_trivial_ptr_except, t
 template<int throw_at_value>
 using non_trivial_throwing_copy = non_trivial_throwing_tmpl<non_trivial_ptr_except_copy, throw_at_value>;
 
-std::ostream & operator<<(std::ostream & stream, non_trivial_ptr const & v);
-std::ostream & operator<<(std::ostream & stream, non_trivial_ptr_except const & v);
-std::ostream & operator<<(std::ostream & stream, non_trivial_ptr_except_copy const & v);
+std::ostream & operator<<(std::ostream & stream [[clang::lifetimebound]], non_trivial_ptr const & v);
+std::ostream & operator<<(std::ostream & stream [[clang::lifetimebound]], non_trivial_ptr_except const & v);
+std::ostream & operator<<(std::ostream & stream [[clang::lifetimebound]], non_trivial_ptr_except_copy const & v);

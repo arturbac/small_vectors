@@ -6,10 +6,12 @@ mkdir -p log_output
 
 # Define an array of CMake commands
 commands=(
-  "cmake --workflow --preset=gcc-12-release"
-  "cmake --workflow --preset=gcc-13-release"
-  "cmake --workflow --preset=clang-17-libc++release"
-  "cmake --workflow --preset=clang-17-release"
+  "cmake --workflow --preset=clang-22-release"
+  "cmake --workflow --preset=clang-22-libc++release"
+  "cmake --workflow --preset=clang-23-release"
+  "cmake --workflow --preset=clang-23-libc++release"
+  "cmake --workflow --preset=gcc-15-release"
+  "cmake --workflow --preset=gcc-16-release"
 )
 
 # Function to sanitize command strings into valid filenames

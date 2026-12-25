@@ -12,7 +12,7 @@ C++23 utilities library
 - **Constant Evaluation**: Static vectors can be fully evaluated at compile time for trivial element types.
 - **Basic String with Dual Storage**: Provides a basic string implementation with both dynamic and static in-class storage options. The static storage variant is address-independent.
 - **Basic Fixed String**: Enables manipulation of constant evaluated string literals.
-- **Expected/Unexpected Implementation**: Offers a C++23 standard `expected/unexpected` implementation with monadic operations for C++20 and up.
+- **Expected/Unexpected Implementation**: Offers a C++23 standard `expected/unexpected` implementation with monadic operations. `cxx23::expected` is always this class, never `std::expected`: the same behaviour with every compiler and C++ library, and `[[nodiscard]]` on the class.
 
 ## Minor Utility Features
 - **Meta Packed Struct**: Supports bit-packing data with strong typing. Version 2.3.0 introduced signed type support.
@@ -199,12 +199,17 @@ constexpr_test(get<field_2>(mbs) == true );
 constexpr_test(get<field_3>(mbs) == 0x0ff0 );
 constexpr_test(get<field_4>(mbs) == value3 );
 ```
-## Tested Compilers (as of v2.4.2)
+## Compilers
 
-### Make Workflows Tested
-- `cmake --workflow --preset="clang-18-libc++release"`
-- `cmake --workflow --preset="clang-18-release"` using GNU libstdc++ on Linux
-- `cmake --workflow --preset="gcc-14-release"`
+The minimum is C++23 with clang 22 or gcc 15, and CMake 3.31.
+
+### Workflows tested in the CI
+- `cmake --workflow --preset="clang-22-release"` with libstdc++ of gcc 15, C++23
+- `cmake --workflow --preset="clang-22-libc++release"`, C++23
+- `cmake --workflow --preset="clang-23-release"` with libstdc++ of gcc 16, C++23
+- `cmake --workflow --preset="clang-23-libc++release"`, C++23
+- `cmake --workflow --preset="gcc-15-release"`, C++23
+- `cmake --workflow --preset="gcc-16-release"`, C++23
 
 ### MSVC
 - Tested intermittently

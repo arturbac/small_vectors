@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.31)
 
 include(cmake/extract_version.cmake)
 project(
@@ -6,14 +6,9 @@ project(
   VERSION ${small_vectors_version}
   LANGUAGES CXX
   HOMEPAGE_URL "https://github.com/arturbac/small_vectors")
-cmake_policy(
-  SET
-  CMP0167
-  NEW)
-cmake_policy(
-  SET
-  CMP0175
-  NEW)
+
+# The library has no modules
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 include(CheckCXXCompilerFlag)
 include(GNUInstallDirs)
@@ -71,6 +66,8 @@ option(
 
 add_library(small_vectors)
 target_compile_features(small_vectors PUBLIC cxx_std_23)
+# gcc warns about every attribute of clang in the headers
+target_compile_options(small_vectors PUBLIC $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes=clang::$<SEMICOLON>-Wno-attributes=gsl::>)
 target_sources(
   small_vectors
   PRIVATE source/safe_buffers.cc

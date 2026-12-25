@@ -63,13 +63,13 @@ static_vector : public conditional_trivial_reloc_base<V>
     }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return storage_.data();
     }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return storage_.data();
     }
@@ -156,33 +156,43 @@ static_vector : public conditional_trivial_reloc_base<V>
   // compatibility with old code
   inline constexpr auto empty() const noexcept -> bool { return detail::empty(*this); }
 
-  inline constexpr auto begin() const noexcept -> const_iterator { return const_iterator{detail::begin(*this)}; }
+  inline constexpr auto begin() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::begin(*this)}; }
 
-  inline constexpr auto cbegin() const noexcept -> const_iterator { return const_iterator{detail::cbegin(*this)}; }
+  inline constexpr auto cbegin() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::cbegin(*this)}; }
 
-  inline constexpr auto begin() noexcept -> iterator { return iterator{detail::begin(*this)}; }
+  inline constexpr auto begin() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::begin(*this)}; }
 
-  inline constexpr auto end() const noexcept -> const_iterator { return const_iterator{detail::end(*this)}; }
+  inline constexpr auto end() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::end(*this)}; }
 
-  inline constexpr auto cend() const noexcept -> const_iterator { return const_iterator{detail::end(*this)}; }
+  inline constexpr auto cend() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::end(*this)}; }
 
-  inline constexpr auto end() noexcept -> iterator { return iterator{detail::end(*this)}; }
+  inline constexpr auto end() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::end(*this)}; }
 
-  inline constexpr auto rbegin() noexcept -> reverse_iterator { return reverse_iterator{end()}; }
+  inline constexpr auto rbegin() noexcept [[clang::lifetimebound]] -> reverse_iterator
+    { return reverse_iterator{end()}; }
 
-  inline constexpr auto rbegin() const noexcept -> const_reverse_iterator { return const_reverse_iterator{end()}; }
+  inline constexpr auto rbegin() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{end()}; }
 
-  inline constexpr auto crbegin() const noexcept -> const_reverse_iterator { return const_reverse_iterator{end()}; }
+  inline constexpr auto crbegin() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{end()}; }
 
-  inline constexpr auto rend() noexcept -> reverse_iterator { return reverse_iterator{begin()}; }
+  inline constexpr auto rend() noexcept [[clang::lifetimebound]] -> reverse_iterator
+    { return reverse_iterator{begin()}; }
 
-  inline constexpr auto rend() const noexcept -> const_reverse_iterator { return const_reverse_iterator{begin()}; }
+  inline constexpr auto rend() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{begin()}; }
 
-  inline constexpr auto crend() const noexcept -> const_reverse_iterator { return const_reverse_iterator{begin()}; }
+  inline constexpr auto crend() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{begin()}; }
 
   [[nodiscard]]
   inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) const noexcept
-    -> value_type const &
+    [[clang::lifetimebound]] -> value_type const &
     {
     assert(index < storage_.size_);
     if constexpr(detail::check_valid_element_access)
@@ -196,7 +206,8 @@ static_vector : public conditional_trivial_reloc_base<V>
     }
 
   [[nodiscard]]
-  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept -> value_type &
+  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept [[clang::lifetimebound]]
+  -> value_type &
     {
     assert(index < storage_.size_);
     if constexpr(detail::check_valid_element_access)
@@ -226,23 +237,27 @@ static_vector : public conditional_trivial_reloc_base<V>
     detail::emplace_back(*this, std::forward<T>(value));
     }
 
-  inline constexpr auto front() const noexcept -> value_type const & { return detail::front(*this); }
+  inline constexpr auto front() const noexcept [[clang::lifetimebound]] -> value_type const &
+    { return detail::front(*this); }
 
-  inline constexpr auto front() noexcept -> value_type & { return detail::front(*this); }
+  inline constexpr auto front() noexcept [[clang::lifetimebound]] -> value_type & { return detail::front(*this); }
 
-  inline constexpr auto back() const noexcept -> value_type const & { return detail::back(*this); }
+  inline constexpr auto back() const noexcept [[clang::lifetimebound]] -> value_type const &
+    { return detail::back(*this); }
 
-  inline constexpr auto back() noexcept -> value_type & { return detail::back(*this); }
+  inline constexpr auto back() noexcept [[clang::lifetimebound]] -> value_type & { return detail::back(*this); }
 
   inline constexpr void clear() noexcept { detail::clear(*this); }
 
-  inline constexpr auto erase(const_iterator pos) noexcept(noexcept(detail::erase(*this, pos))) -> iterator
+  inline constexpr auto erase(const_iterator pos) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+    [[clang::lifetimebound]] -> iterator
     {
     return detail::erase(*this, pos);
     }
 
   inline constexpr auto
-    erase(const_iterator first, const_iterator last) noexcept(noexcept(detail::erase(*this, first, last))) -> iterator
+    erase(const_iterator first, const_iterator last) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+      [[clang::lifetimebound]] -> iterator
     {
     return detail::erase(*this, first, last);
     }
@@ -274,7 +289,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     return detail::resize(*this, new_size);
     }
 
-  inline constexpr auto erase_at_end(const_iterator pos) noexcept -> iterator
+  inline constexpr auto erase_at_end(const_iterator pos) noexcept [[clang::lifetimebound]] -> iterator
     {
     return detail::erase_at_end(*this, pos);
     }
@@ -320,7 +335,7 @@ inline constexpr auto empty(static_vector<V, N> const & vec) noexcept -> bool
   }
 
 template<concepts::same_as_static_vector static_vector_type, concepts::unsigned_arithmetic_integral index_type>
-inline constexpr auto & at(static_vector_type & vec, index_type index) noexcept
+inline constexpr auto & at(static_vector_type & vec [[clang::lifetimebound]], index_type index) noexcept
   {
   return vec[index];
   }
@@ -348,49 +363,50 @@ inline constexpr auto free_space(static_vector<V, N> const & vec) noexcept -> ty
 
 template<concepts::same_as_static_vector static_vector_type>
 [[nodiscard]]
-inline constexpr auto data(static_vector_type & vec) noexcept
+inline constexpr auto data(static_vector_type & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.data();
   }
 
 template<concepts::same_as_static_vector static_vector_type>
 [[nodiscard]]
-inline constexpr auto begin(static_vector_type & vec) noexcept
+inline constexpr auto begin(static_vector_type & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.begin();
   }
 
 template<typename V, uint64_t N>
 [[nodiscard]]
-inline constexpr auto cbegin(static_vector<V, N> const & vec) noexcept
+inline constexpr auto cbegin(static_vector<V, N> const & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.cbegin();
   }
 
 template<concepts::same_as_static_vector static_vector_type>
 [[nodiscard]]
-inline constexpr auto end(static_vector_type & vec) noexcept
+inline constexpr auto end(static_vector_type & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.end();
   }
 
 template<concepts::same_as_static_vector static_vector_type>
 [[nodiscard]]
-inline constexpr auto & front(static_vector_type & vec) noexcept
+inline constexpr auto & front(static_vector_type & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.front();
   }
 
 template<concepts::same_as_static_vector static_vector_type>
 [[nodiscard]]
-inline constexpr auto & back(static_vector_type & vec) noexcept
+inline constexpr auto & back(static_vector_type & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.back();
   }
 
 template<typename V, uint64_t N>
-inline constexpr auto erase_at_end(static_vector<V, N> & vec, typename static_vector<V, N>::const_iterator pos) noexcept
-  -> typename static_vector<V, N>::iterator
+inline constexpr auto erase_at_end(
+  static_vector<V, N> & vec [[clang::lifetimebound]], typename static_vector<V, N>::const_iterator pos
+) noexcept -> typename static_vector<V, N>::iterator
   {
   return vec.erase_at_end(pos);
   }
@@ -403,7 +419,8 @@ inline constexpr void clear(static_vector<V, N> & vec) noexcept
 
 template<typename V, uint64_t N>
 [[nodiscard]]
-inline constexpr auto erase(static_vector<V, N> & vec, typename static_vector<V, N>::const_iterator pos) ->
+inline constexpr auto
+  erase(static_vector<V, N> & vec [[clang::lifetimebound]], typename static_vector<V, N>::const_iterator pos) ->
   typename static_vector<V, N>::iterator
   {
   return vec.erase(pos);
@@ -412,7 +429,7 @@ inline constexpr auto erase(static_vector<V, N> & vec, typename static_vector<V,
 template<typename V, uint64_t N>
 [[nodiscard]]
 inline constexpr auto erase(
-  static_vector<V, N> & vec,
+  static_vector<V, N> & vec [[clang::lifetimebound]],
   typename static_vector<V, N>::const_iterator first,
   typename static_vector<V, N>::const_iterator last
 ) -> typename static_vector<V, N>::iterator

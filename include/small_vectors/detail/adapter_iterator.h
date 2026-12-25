@@ -1,13 +1,16 @@
 #pragma once
 #include <small_vectors/concepts/iterator_traits.h>
 #include <concepts>
+#include <cstddef>
+#include <utility>
 
 namespace small_vectors::inline v3_3::detail
   {
 /// \brief adapter for wrapping use of pointer arithmetic
 template<std::input_iterator Iterator>
   requires concepts::iterator_traits_defined<Iterator>
-struct adapter_iterator
+struct [[gsl::Pointer]]
+adapter_iterator
   {
   using iterator_type = Iterator;
   using traits_type = std::iterator_traits<iterator_type>;
@@ -23,7 +26,7 @@ struct adapter_iterator
 
   inline constexpr adapter_iterator() noexcept = default;
 
-  inline constexpr explicit adapter_iterator(iterator_type const & i) noexcept : current_(i) {}
+  inline constexpr explicit adapter_iterator(iterator_type i [[clang::lifetimebound]]) noexcept : current_(i) {}
 
   template<std::convertible_to<iterator_type> Iter>
   inline constexpr adapter_iterator(adapter_iterator<Iter> const & i) noexcept : current_{i.base()}
@@ -43,7 +46,7 @@ struct adapter_iterator
     return current_;
     }
 
-  inline constexpr auto operator++() noexcept -> adapter_iterator &
+  inline constexpr auto operator++() noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::forward_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -64,7 +67,7 @@ struct adapter_iterator
     }
 
   // bidirectional
-  inline constexpr auto operator--() noexcept -> adapter_iterator &
+  inline constexpr auto operator--() noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::bidirectional_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -98,7 +101,7 @@ struct adapter_iterator
 #endif
     }
 
-  inline constexpr auto operator+=(difference_type index) noexcept -> adapter_iterator &
+  inline constexpr auto operator+=(difference_type index) noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::random_access_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -124,7 +127,7 @@ struct adapter_iterator
 #endif
     }
 
-  inline constexpr auto operator-=(difference_type index) noexcept -> adapter_iterator &
+  inline constexpr auto operator-=(difference_type index) noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::random_access_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -151,7 +154,7 @@ struct adapter_iterator
     }
 
   [[nodiscard]]
-  inline constexpr auto base() const noexcept -> iterator_type const &
+  inline constexpr auto base() const noexcept [[clang::lifetimebound]] -> iterator_type const &
     {
     return current_;
     }

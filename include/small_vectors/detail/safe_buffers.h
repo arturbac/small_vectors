@@ -2,6 +2,7 @@
 
 #include <small_vectors/version.h>
 #include <string_view>
+#include <cstddef>
 #include <source_location>
 
 #if !defined(SMALL_VECTORS_CHECK_VALID_ELEMENT_ACCESS)

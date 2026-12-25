@@ -1,7 +1,11 @@
 #pragma once
 #include <small_vectors/concepts/concepts.h>
+#include <small_vectors/detail/lifetime.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <utility>
+#include <algorithm>
+#include <cstddef>
+#include <new>
 #include <array>
 
 namespace small_vectors::inline v3_3::detail
@@ -78,15 +82,19 @@ struct aligned_storage_for_no_trivial
   alignas(value_type) std::byte data_[sizeof(value_type) * capacity];
 
   [[nodiscard]]
-  constexpr auto data() noexcept -> value_type *
+  constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
-    return cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type *>(&data_)));
+    return tied_to(
+      *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type *>(&data_)))
+    );
     }
 
   [[nodiscard]]
-  constexpr auto data() const noexcept -> value_type const *
+  constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
-    return cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type const *>(&data_)));
+    return tied_to(
+      *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type const *>(&data_)))
+    );
     }
 #else
     // union workaround for constexpr nontrivial types doesn't work with arrays inside union with clang while with gcc
@@ -165,22 +173,18 @@ struct static_vector_storage
   constexpr static_vector_storage() noexcept : size_{} {}
 
   [[nodiscard]]
-  constexpr auto data() const noexcept -> value_type const *
+  constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return data_.data();
     }
 
   [[nodiscard]]
-  constexpr auto data() noexcept -> value_type *
-    {
-    return data_.data();
-    }
+  constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
+    { return data_.data(); }
 
   [[nodiscard]]
-  inline constexpr auto context() noexcept -> storage_context_type
-    {
-    return storage_context_type{data_.data(), buffered_capacity};
-    }
+  inline constexpr auto context() noexcept [[clang::lifetimebound]] -> storage_context_type
+    { return storage_context_type{data_.data(), buffered_capacity}; }
 
   inline constexpr void
     construct_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
@@ -399,7 +403,7 @@ struct storage_context_t
   // required to overcome Itanium ABI pod intended for standard layout compatibile causing padding
   constexpr storage_context_t() noexcept = default;
 
-  constexpr storage_context_t(value_type * d, size_type c) noexcept : data{d}, capacity{c} {}
+  constexpr storage_context_t(value_type * d [[clang::lifetimebound]], size_type c) noexcept : data{d}, capacity{c} {}
   };
 
 // holder for auto reclamation during unwind for throwing types during copy
@@ -458,7 +462,9 @@ struct noexcept_if
 
     inline constexpr auto data() const noexcept { return ctx_.data; }
 
-    inline constexpr cond_except_holder_revert(vector_type & vec, size_type size, context && rh) noexcept :
+    inline constexpr cond_except_holder_revert(
+      vector_type & vec [[clang::lifetimebound]], size_type size, context && rh
+    ) noexcept :
         vec_{vec},
         ctx_{rh},
         size_{size}
@@ -490,7 +496,7 @@ struct noexcept_if
     {
     value_type * ptr_;
 
-    constexpr cond_destroy_at(value_type * ptr) noexcept : ptr_{ptr} {}
+    constexpr cond_destroy_at(value_type * ptr [[clang::lifetimebound]]) noexcept : ptr_{ptr} {}
 
     inline constexpr auto release() noexcept
       {
@@ -517,7 +523,9 @@ struct noexcept_if
     value_type * ptr_;
     size_type first_, last_;
 
-    inline constexpr cond_destroy_range(value_type * ptr, size_type first, size_type last) noexcept :
+    inline constexpr cond_destroy_range(
+      value_type * ptr [[clang::lifetimebound]], size_type first, size_type last
+    ) noexcept :
         ptr_{ptr},
         first_{first},
         last_{last}
@@ -600,7 +608,7 @@ struct small_vector_storage
   inline constexpr small_vector_storage_type active_storage() const noexcept { return active_; }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     if(active_ == buffered)
       return data_.buffered.data();
@@ -609,7 +617,7 @@ struct small_vector_storage
     }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     if(active_ == buffered)
       return data_.buffered.data();
@@ -628,12 +636,10 @@ struct small_vector_storage
 
   [[nodiscard]]
   inline constexpr auto dynamic_storage() const noexcept -> dynamic_storage_type
-    {
-    return data_.dynamic;
-    }
+    { return data_.dynamic; }
 
   [[nodiscard]]
-  inline constexpr auto context() noexcept -> storage_context_type
+  inline constexpr auto context() noexcept [[clang::lifetimebound]] -> storage_context_type
     {
     if(active_ == buffered)
       return storage_context_type{data_.buffered.data(), buffered_capacity};
@@ -896,16 +902,12 @@ struct small_vector_storage<V, S, 0u>
     }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
-    {
-    return dynamic.data;
-    }
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
+    { return tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
-    {
-    return dynamic.data;
-    }
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
+    { return tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
   inline constexpr auto capacity() const noexcept -> size_type

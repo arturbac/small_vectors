@@ -1,6 +1,10 @@
 #pragma once
 #include <small_vectors/version.h>
 #include <type_traits>
+#include <cstddef>
+#include <iterator>
+#include <memory>
+#include <new>
 #include <concepts>
 #include <cstdint>
 

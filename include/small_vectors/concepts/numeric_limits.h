@@ -1,5 +1,6 @@
 #pragma once
 #include <limits>
+#include <concepts>
 #include <type_traits>
 
 namespace small_vectors::inline v3_3::concepts

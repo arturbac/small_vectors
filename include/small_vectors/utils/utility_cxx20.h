@@ -25,6 +25,8 @@
 #define SMALL_VECTORS_CXX_UTILITY 1
 
 #include <small_vectors/version.h>
+#include <cstddef>
+#include <cstring>
 #include <type_traits>
 #include <cstdint>
 #include <limits>
@@ -222,7 +224,7 @@ using std::assume_aligned;
 #else
 template<std::size_t N, class T>
 [[nodiscard]]
-constexpr T * assume_aligned(T * ptr)
+constexpr T * assume_aligned(T * ptr [[clang::lifetimebound]])
   {
 #if __has_builtin(__builtin_assume_aligned)
 #if __cplusplus > 201703L

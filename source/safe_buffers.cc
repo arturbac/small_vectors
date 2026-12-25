@@ -2,6 +2,8 @@
 #include <small_vectors/formattable/source_location.h>
 #include <small_vectors/safe_buffers_error_handler.h>
 #include <cstdlib>
+#include <cstddef>
+#include <utility>
 #include <print>
 
 namespace small_vectors::inline v3_3

@@ -2058,6 +2058,16 @@ int main()
   };
 
   //---------------------------------------------------------------------------------------------------------
+  "default_append to a vector of the greatest size"_test = []
+  {
+    small_vector<int, uint8_t> vec;
+    vec.resize(vec.max_size());
+    boost::ut::expect(boost::ut::fatal(vec.size() == 255u)) << "size" << vec.size();
+    boost::ut::expect(small_vectors::detail::default_append(vec, uint8_t{1}) == vector_outcome_e::out_of_storage)
+      << "no error";
+    boost::ut::expect(vec.size() == 255u) << "size after the error" << vec.size();
+  };
+
   "test_small_vector_resize"_test = [&result]
   {
     auto fn_tmpl = []<typename value_type, typename size_type, typename szreq_ic>(
@@ -2439,7 +2449,8 @@ int main()
       auto constexpr elements = 20;
       using vector_type = small_vector<S, uint8_t, elements>;
 
-      int ctr = 0;
+      static int ctr;
+      ctr = 0;
       instance_counter = &ctr;
         {
         vector_type vec{}, vec2{};

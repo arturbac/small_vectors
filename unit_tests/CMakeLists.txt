@@ -60,6 +60,8 @@ cpmaddpackage(
   arturbac/ut-ext
   GIT_TAG
   master)
+# -Weverything is for the code of this library
+set_target_properties(ut PROPERTIES SYSTEM ON)
 add_custom_target(unit_tests)
 add_library(small_vectors_ut_core)
 target_sources(small_vectors_ut_core PRIVATE unit_test_core.cc)
@@ -81,7 +83,11 @@ if(CMAKE_CXX_COMPILER_ID
            -Wno-ctad-maybe-unsupported
            -Wno-weak-vtables
            -fconstexpr-backtrace-limit=0
-           -Wno-misleading-indentation)
+           -Wno-misleading-indentation
+           # __is_trivially_relocatable: the new builtin has other rules, it would change the containers
+           -Wno-deprecated-builtins
+           # a copy that is not elided in a constexpr function of the tests
+           -Wno-nrvo)
 endif()
 if(CMAKE_CXX_COMPILER_ID
    STREQUAL
@@ -121,16 +127,39 @@ add_unittest(strong_type_ut)
 add_unittest(string_ut)
 add_unittest(ranges_ut)
 add_unittest(expected_ut)
+add_unittest(expected_conformance_ut)
+
+# An ignored result has to give a warning of the compiler with every C++ library.
+if(NOT MSVC)
+  separate_arguments(expected_compiler_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+  add_test(
+    NAME expected_ignored
+    COMMAND
+      ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
+      -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_ignored.cc)
+  set_tests_properties(expected_ignored PROPERTIES PASS_REGULAR_EXPRESSION
+                                                    "expected_ignored\\.cc:[0-9]+[^\n]*nodiscard.*expected_ignored\\.cc:[0-9]+[^\n]*nodiscard")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    add_test(
+      NAME expected_dangling
+      COMMAND
+        ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
+        -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_dangling.cc)
+    set_tests_properties(expected_dangling PROPERTIES PASS_REGULAR_EXPRESSION
+                                                      "expected_dangling\\.cc:8:[^\n]*temporary.*expected_dangling\\.cc:9:[^\n]*temporary")
+  endif()
+endif()
+
 add_unittest(inclass_storage_ut)
 
-# github ubuntu latest is very old
-find_package(Boost 1.74 COMPONENTS system)
+# Only headers: newer versions of Boost have no library system
+find_package(Boost 1.74)
 if(Boost_FOUND)
   add_unittest(bwt_ut)
-  target_link_libraries(bwt_ut PRIVATE Boost::system)
+  target_link_libraries(bwt_ut PRIVATE Boost::headers)
 
   add_unittest(shared_mem_util_ut)
-  target_link_libraries(shared_mem_util_ut PRIVATE Boost::system)
+  target_link_libraries(shared_mem_util_ut PRIVATE Boost::headers)
   target_compile_definitions(shared_mem_util_ut PRIVATE SMALL_VECTORS_COMPILER_INFO="${COMPILER_INFO}")
   # add_unittest(ring_queue_ut) target_link_libraries(ring_queue_ut PRIVATE Boost::system )
 
