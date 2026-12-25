@@ -7,6 +7,9 @@ project(
   LANGUAGES CXX
   HOMEPAGE_URL "https://github.com/arturbac/small_vectors")
 
+# The library has no modules
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 include(CheckCXXCompilerFlag)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
