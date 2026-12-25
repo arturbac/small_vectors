@@ -2,6 +2,7 @@
 #include <small_vectors/utils/static_call_operator.h>
 #include <small_vectors/version.h>
 #include <concepts>
+#include <utility>
 #include <iterator>
 #include <ranges>
 

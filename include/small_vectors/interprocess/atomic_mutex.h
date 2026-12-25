@@ -1,6 +1,7 @@
 #pragma once
 #include <small_vectors/version.h>
 #include <atomic>
+#include <cstdint>
 #include <thread>
 
 namespace small_vectors::inline v3_3::ip

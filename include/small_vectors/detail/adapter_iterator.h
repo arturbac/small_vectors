@@ -1,6 +1,8 @@
 #pragma once
 #include <small_vectors/concepts/iterator_traits.h>
 #include <concepts>
+#include <cstddef>
+#include <utility>
 
 namespace small_vectors::inline v3_3::detail
   {

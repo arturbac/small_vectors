@@ -231,7 +231,7 @@ struct counters
 
 int main()
   {
-  counters c;
+  static counters c;
   instance_counter = &c.ctr;
   copy_counter = &c.cctr;
   move_counter = &c.mctr;

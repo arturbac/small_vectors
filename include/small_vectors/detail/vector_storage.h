@@ -2,6 +2,9 @@
 #include <small_vectors/concepts/concepts.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <utility>
+#include <algorithm>
+#include <cstddef>
+#include <new>
 #include <array>
 
 namespace small_vectors::inline v3_3::detail

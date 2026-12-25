@@ -3,6 +3,7 @@
 #include <small_vectors/utils/utility_cxx20.h>
 #include <small_vectors/concepts/concepts.h>
 #include <memory>
+#include <cstddef>
 #include <cstring>
 #include <cassert>
 #include <algorithm>
@@ -68,7 +69,11 @@ struct range_unwinder
   static constexpr bool skip_unwind = use_nothrow or std::is_trivially_destructible_v<value_type>;
   InputIt first_res_, last_;
 
-  constexpr range_unwinder(InputIt first_res) noexcept : first_res_{first_res}, last_{first_res} {}
+  constexpr range_unwinder(InputIt first_res [[clang::lifetimebound]]) noexcept :
+      first_res_{first_res},
+      last_{first_res}
+    {
+    }
 
   constexpr void release() noexcept
     {

@@ -2,6 +2,10 @@
 
 #include <small_vectors/version.h>
 #include <type_traits>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <concepts>
 #include <atomic>
 #include <iterator>

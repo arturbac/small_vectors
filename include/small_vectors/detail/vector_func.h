@@ -4,6 +4,7 @@
 #include <small_vectors/detail/vector_storage.h>
 #include <small_vectors/utils/enum_support.h>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <cassert>
 
@@ -975,7 +976,9 @@ inline constexpr auto
     }
   else if constexpr(vector_type::support_reallocation())
     {
-    size_type new_capacity{growth(my.size(), count)};
+    size_type const new_capacity{growth(my.size(), count)};
+    if(new_capacity == 0u)
+      return vector_outcome_e::out_of_storage;
 
     // allocate new space with growth factor, reclaim space in case of throwing at !use_nothrow
     typename noexcept_if<use_nothrow>::cond_except_holder new_space{sv_allocate<value_type>(new_capacity)};

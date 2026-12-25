@@ -2,6 +2,8 @@
 
 #include <small_vectors/version.h>
 #include <concepts>
+#include <algorithm>
+#include <utility>
 #include <iterator>
 
 /// \brief Burrows–Wheeler transform

@@ -19,6 +19,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #include <cassert>
+#include <cstddef>
+#include <functional>
 
 #include <small_vectors/detail/uninitialized_constexpr.h>
 #include <small_vectors/detail/vector_storage.h>

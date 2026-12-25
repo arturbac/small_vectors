@@ -24,6 +24,7 @@
 #include <small_vectors/concepts/stream_insertable.h>
 #include <small_vectors/concepts/numeric_limits.h>
 #include <utility>
+#include <cstddef>
 #include <limits>
 // Get the declaration of the primary std::hash template.
 // We are not permitted to declare it ourselves.

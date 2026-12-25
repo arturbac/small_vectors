@@ -3,6 +3,8 @@
 #include <small_vectors/utils/utility_cxx20.h>
 
 #include <cstdint>
+#include <array>
+#include <cstddef>
 #include <type_traits>
 #include <iterator>
 #include <cstring>

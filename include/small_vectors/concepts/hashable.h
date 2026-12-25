@@ -2,6 +2,7 @@
 
 #include <small_vectors/version.h>
 #include <concepts>
+#include <cstddef>
 #include <functional>
 
 namespace small_vectors::inline v3_3::concepts

@@ -2,6 +2,10 @@
 
 #include <small_vectors/utils/static_call_operator.h>
 #include <type_traits>
+#include <array>
+#include <cstddef>
+#include <span>
+#include <utility>
 #include <concepts>
 #include <atomic>
 #include <iterator>

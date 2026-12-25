@@ -25,6 +25,8 @@
 #define SMALL_VECTORS_CXX_UTILITY 1
 
 #include <small_vectors/version.h>
+#include <cstddef>
+#include <cstring>
 #include <type_traits>
 #include <cstdint>
 #include <limits>

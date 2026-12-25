@@ -26,6 +26,7 @@
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
 
 #include <span>
+#include <initializer_list>
 #include <cassert>
 
 namespace small_vectors::inline v3_3::detail
