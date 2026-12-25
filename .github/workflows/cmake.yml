@@ -15,28 +15,44 @@ on:
 
 jobs:
   build-and-test:
+    name: ${{ matrix.preset }}
     runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { compiler: clang, version: 22, preset: clang-22-release }
+          - { compiler: clang, version: 22, preset: clang-22-libc++release }
+          - { compiler: clang, version: 23, preset: clang-23-release }
+          - { compiler: clang, version: 23, preset: clang-23-libc++release }
+          - { compiler: gcc, version: 15, preset: gcc-15-release }
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
-    - uses: actions/checkout@v3
-    
-    - name: Add LLVM Repository
+    # The base system has the C++ library of gcc 14; gcc 15 is the minimum, also for clang with libstdc++
+    - name: Install gcc 15
       run: |
-        wget https://apt.llvm.org/llvm.sh
-        chmod +x llvm.sh
-        sudo ./llvm.sh 19
-        
-    - name: Install dependencies
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends cmake libboost-system-dev ca-certificates git gpg gpg-agent ninja-build software-properties-common wget
+        add-apt-repository -y -n ppa:ubuntu-toolchain-r/test
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends gcc-15 g++-15
+
+    - name: Install clang ${{ matrix.version }}
+      if: matrix.compiler == 'clang'
       run: |
-           sudo apt-get update
-           sudo apt-get install -y gcc-14 g++-14 cmake ninja-build clang-19 libfmt-dev libc++-19-dev libc++abi-19-dev
-           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-19 100
-           sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-19 100
+        V=${{ matrix.version }}
+        wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$V main" > /etc/apt/sources.list.d/llvm.list
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends clang-$V clang-tools-$V lld-$V libclang-rt-$V-dev libc++-$V-dev libc++abi-$V-dev
+        echo "/usr/lib/llvm-$V/bin" >> "$GITHUB_PATH"
 
-    - name: tests clang-19-release
-      run: cmake --workflow --preset="clang-19-release"
+    - uses: actions/checkout@v4
 
-    - name: tests clang-19-libc++release
-      run: cmake --workflow --preset="clang-19-libc++release"
-      
-    - name: tests gcc-14-release
-      run: cmake --workflow --preset="gcc-14-release"
+    - name: ${{ matrix.preset }}
+      run: cmake --workflow --preset="${{ matrix.preset }}"

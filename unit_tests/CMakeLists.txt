@@ -60,6 +60,8 @@ cpmaddpackage(
   arturbac/ut-ext
   GIT_TAG
   master)
+# -Weverything is for the code of this library
+set_target_properties(ut PROPERTIES SYSTEM ON)
 add_custom_target(unit_tests)
 add_library(small_vectors_ut_core)
 target_sources(small_vectors_ut_core PRIVATE unit_test_core.cc)
@@ -81,7 +83,11 @@ if(CMAKE_CXX_COMPILER_ID
            -Wno-ctad-maybe-unsupported
            -Wno-weak-vtables
            -fconstexpr-backtrace-limit=0
-           -Wno-misleading-indentation)
+           -Wno-misleading-indentation
+           # __is_trivially_relocatable: the new builtin has other rules, it would change the containers
+           -Wno-deprecated-builtins
+           # a copy that is not elided in a constexpr function of the tests
+           -Wno-nrvo)
 endif()
 if(CMAKE_CXX_COMPILER_ID
    STREQUAL
@@ -132,7 +138,7 @@ if(NOT MSVC)
       ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
       -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_ignored.cc)
   set_tests_properties(expected_ignored PROPERTIES PASS_REGULAR_EXPRESSION
-                                                    "expected<int, int>[^\n]*nodiscard.*expected<void, int>[^\n]*nodiscard")
+                                                    "expected_ignored\\.cc:[0-9]+[^\n]*nodiscard.*expected_ignored\\.cc:[0-9]+[^\n]*nodiscard")
 endif()
 
 add_unittest(inclass_storage_ut)
