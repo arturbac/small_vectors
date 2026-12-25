@@ -1,5 +1,3 @@
-#define SMALL_VECTORS_ENABLE_CUSTOM_EXCPECTED 1
-
 #include <small_vectors/utils/expected.h>
 #include <unit_test_core.h>
 

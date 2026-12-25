@@ -121,6 +121,20 @@ add_unittest(strong_type_ut)
 add_unittest(string_ut)
 add_unittest(ranges_ut)
 add_unittest(expected_ut)
+add_unittest(expected_conformance_ut)
+
+# An ignored result has to give a warning of the compiler with every C++ library.
+if(NOT MSVC)
+  separate_arguments(expected_compiler_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+  add_test(
+    NAME expected_ignored
+    COMMAND
+      ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
+      -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_ignored.cc)
+  set_tests_properties(expected_ignored PROPERTIES PASS_REGULAR_EXPRESSION
+                                                    "expected<int, int>[^\n]*nodiscard.*expected<void, int>[^\n]*nodiscard")
+endif()
+
 add_unittest(inclass_storage_ut)
 
 # github ubuntu latest is very old

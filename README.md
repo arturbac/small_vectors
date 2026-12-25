@@ -12,7 +12,7 @@ C++23 utilities library
 - **Constant Evaluation**: Static vectors can be fully evaluated at compile time for trivial element types.
 - **Basic String with Dual Storage**: Provides a basic string implementation with both dynamic and static in-class storage options. The static storage variant is address-independent.
 - **Basic Fixed String**: Enables manipulation of constant evaluated string literals.
-- **Expected/Unexpected Implementation**: Offers a C++23 standard `expected/unexpected` implementation with monadic operations for C++20 and up.
+- **Expected/Unexpected Implementation**: Offers a C++23 standard `expected/unexpected` implementation with monadic operations for C++20 and up. `cxx23::expected` is always this class, never `std::expected`: the same behaviour with every compiler and C++ library, and `[[nodiscard]]` on the class.
 
 ## Minor Utility Features
 - **Meta Packed Struct**: Supports bit-packing data with strong typing. Version 2.3.0 introduced signed type support.
