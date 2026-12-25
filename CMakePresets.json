@@ -2,7 +2,7 @@
   "version": 6,
   "cmakeMinimumRequired": {
     "major": 3,
-    "minor": 23,
+    "minor": 31,
     "patch": 0
   },
   "configurePresets": [
@@ -115,6 +115,18 @@
       }
     },
     {
+      "name": "gcc-16-release",
+      "inherits": [
+        "cfg-common",
+        "cfg-ninja",
+        "cfg-c++26"
+      ],
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++-16",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
       "name": "clangcl-release",
       "inherits": "cfg-common",
       "generator": "Visual Studio 17 2022",
@@ -150,6 +162,10 @@
     {
       "name": "gcc-15-release",
       "configurePreset": "gcc-15-release"
+    },
+    {
+      "name": "gcc-16-release",
+      "configurePreset": "gcc-16-release"
     }
   ],
   "testPresets": [
@@ -211,6 +227,17 @@
     {
       "name": "gcc-15-release",
       "configurePreset": "gcc-15-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": true
+      }
+    },
+    {
+      "name": "gcc-16-release",
+      "configurePreset": "gcc-16-release",
       "output": {
         "outputOnFailure": true
       },
@@ -320,6 +347,23 @@
         {
           "type": "test",
           "name": "gcc-15-release"
+        }
+      ]
+    },
+    {
+      "name": "gcc-16-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "gcc-16-release"
+        },
+        {
+          "type": "build",
+          "name": "gcc-16-release"
+        },
+        {
+          "type": "test",
+          "name": "gcc-16-release"
         }
       ]
     }

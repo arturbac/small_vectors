@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.31)
 
 include(cmake/extract_version.cmake)
 project(
@@ -6,14 +6,6 @@ project(
   VERSION ${small_vectors_version}
   LANGUAGES CXX
   HOMEPAGE_URL "https://github.com/arturbac/small_vectors")
-cmake_policy(
-  SET
-  CMP0167
-  NEW)
-cmake_policy(
-  SET
-  CMP0175
-  NEW)
 
 include(CheckCXXCompilerFlag)
 include(GNUInstallDirs)

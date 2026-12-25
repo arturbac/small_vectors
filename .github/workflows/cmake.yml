@@ -17,40 +17,36 @@ jobs:
   build-and-test:
     name: ${{ matrix.preset }}
     runs-on: ubuntu-24.04
-    container: ubuntu:24.04
+    container: ubuntu:26.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { compiler: clang, version: 22, preset: clang-22-release }
-          - { compiler: clang, version: 22, preset: clang-22-libc++release }
-          - { compiler: clang, version: 23, preset: clang-23-release }
-          - { compiler: clang, version: 23, preset: clang-23-libc++release }
-          - { compiler: gcc, version: 15, preset: gcc-15-release }
+          - { compiler: clang, version: 22, gcc: 15, preset: clang-22-release }
+          - { compiler: clang, version: 22, gcc: 15, preset: clang-22-libc++release }
+          - { compiler: clang, version: 23, gcc: 16, preset: clang-23-release }
+          - { compiler: clang, version: 23, gcc: 16, preset: clang-23-libc++release }
+          - { compiler: gcc, version: 15, gcc: 15, preset: gcc-15-release }
+          - { compiler: gcc, version: 16, gcc: 16, preset: gcc-16-release }
     defaults:
       run:
         shell: bash
     env:
       DEBIAN_FRONTEND: noninteractive
+      # clang takes the newest C++ library of gcc that it finds; the one of the matrix is given by name
+      CXXFLAGS: ${{ matrix.compiler == 'clang' && format('--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/{0}', matrix.gcc) || '' }}
     steps:
-    # The base system has the C++ library of gcc 14; gcc 15 is the minimum, also for clang with libstdc++
-    - name: Install gcc 15
+    - name: Install gcc ${{ matrix.gcc }} and tools
       run: |
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends libboost-system-dev ca-certificates git gpg gpg-agent software-properties-common wget
-        add-apt-repository -y -n ppa:ubuntu-toolchain-r/test
-        apt-get update -qq
-        apt-get install -y -qq --no-install-recommends gcc-15 g++-15
-
-    # The CMake of the base system (3.28) is too old: the newest release of CMake and Ninja
-    - uses: lukka/get-cmake@latest
+        apt-get install -y -qq --no-install-recommends ca-certificates cmake git libboost-dev ninja-build wget g++-${{ matrix.gcc }}
 
     - name: Install clang ${{ matrix.version }}
       if: matrix.compiler == 'clang'
       run: |
         V=${{ matrix.version }}
         wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key
-        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$V main" > /etc/apt/sources.list.d/llvm.list
+        echo "deb http://apt.llvm.org/resolute/ llvm-toolchain-resolute-$V main" > /etc/apt/sources.list.d/llvm.list
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends clang-$V clang-tools-$V lld-$V libclang-rt-$V-dev libc++-$V-dev libc++abi-$V-dev
         echo "/usr/lib/llvm-$V/bin" >> "$GITHUB_PATH"

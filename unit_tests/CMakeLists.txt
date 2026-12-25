@@ -143,14 +143,14 @@ endif()
 
 add_unittest(inclass_storage_ut)
 
-# github ubuntu latest is very old
-find_package(Boost 1.74 COMPONENTS system)
+# Only headers: newer versions of Boost have no library system
+find_package(Boost 1.74)
 if(Boost_FOUND)
   add_unittest(bwt_ut)
-  target_link_libraries(bwt_ut PRIVATE Boost::system)
+  target_link_libraries(bwt_ut PRIVATE Boost::headers)
 
   add_unittest(shared_mem_util_ut)
-  target_link_libraries(shared_mem_util_ut PRIVATE Boost::system)
+  target_link_libraries(shared_mem_util_ut PRIVATE Boost::headers)
   target_compile_definitions(shared_mem_util_ut PRIVATE SMALL_VECTORS_COMPILER_INFO="${COMPILER_INFO}")
   # add_unittest(ring_queue_ut) target_link_libraries(ring_queue_ut PRIVATE Boost::system )
 
