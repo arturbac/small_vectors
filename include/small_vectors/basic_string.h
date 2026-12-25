@@ -154,20 +154,21 @@ basic_string_t
     }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return storage_.data();
     }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return storage_.data();
     }
 
   [[nodiscard]]
-  inline constexpr auto c_str() const noexcept
-    -> value_type const * requires(detail::string::null_terminate_string) { return storage_.data(); }
+  inline constexpr auto c_str() const noexcept [[clang::lifetimebound]] -> value_type const *
+    requires(detail::string::null_terminate_string)
+    { return storage_.data(); }
 
   /// \returns The largest possible number of char-like objects that can be stored in a basic_string.
   [[nodiscard]] inline static constexpr auto max_size() noexcept -> size_type
@@ -244,27 +245,27 @@ basic_string_t
     detail::string::fill_assign(storage_, count, ch);
     }
 
-  constexpr auto assign(basic_string_t && rh) noexcept -> basic_string_t &
+  constexpr auto assign(basic_string_t && rh) noexcept [[clang::lifetimebound]] -> basic_string_t &
     {
     storage_.assign_move(std::move(rh.storage_));
     detail::string::cond_null_terminate(data(), size());
     return *this;
     }
 
-  constexpr auto assign(view_type const & rh) -> basic_string_t &
+  constexpr auto assign(view_type const & rh) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::assign_copy(storage_, rh.begin(), rh.end());
     return *this;
     }
 
   ///\brief Replaces the contents with count characters starting at s (as std::basic_string::assign)
-  constexpr auto assign(char_type const * s, size_type count) -> basic_string_t &
+  constexpr auto assign(char_type const * s, size_type count) [[clang::lifetimebound]] -> basic_string_t &
     {
     return assign(view_type{s, count});
     }
 
   template<std::input_iterator input_iterator>
-  constexpr auto assign(input_iterator first, input_iterator last) -> basic_string_t &
+  constexpr auto assign(input_iterator first, input_iterator last) [[clang::lifetimebound]] -> basic_string_t &
     requires std::convertible_to<std::iter_value_t<input_iterator>, char_type>
     {
     detail::string::assign_copy(storage_, first, last);
@@ -275,7 +276,7 @@ basic_string_t
 
   [[nodiscard]]
   inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) const noexcept
-    -> char_type const &
+    [[clang::lifetimebound]] -> char_type const &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return data()[index];
@@ -283,7 +284,8 @@ basic_string_t
     }
 
   [[nodiscard]]
-  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept -> char_type &
+  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept [[clang::lifetimebound]]
+  -> char_type &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return data()[index];
@@ -291,7 +293,8 @@ basic_string_t
     }
 
   [[nodiscard]]
-  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) const noexcept -> char_type const &
+  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) const noexcept [[clang::lifetimebound]]
+  -> char_type const &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return data()[index];
@@ -299,7 +302,8 @@ basic_string_t
     }
 
   [[nodiscard]]
-  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) noexcept -> char_type &
+  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) noexcept [[clang::lifetimebound]]
+  -> char_type &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return data()[index];
@@ -309,41 +313,49 @@ basic_string_t
   // compatibility with old code
   inline constexpr auto empty() const noexcept -> bool { return detail::empty(*this); }
 
-  inline constexpr auto begin() const noexcept -> const_iterator { return const_iterator{detail::data(*this)}; }
+  inline constexpr auto begin() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::data(*this)}; }
 
-  inline constexpr auto cbegin() const noexcept -> const_iterator { return begin(); }
+  inline constexpr auto cbegin() const noexcept [[clang::lifetimebound]] -> const_iterator { return begin(); }
 
-  inline constexpr auto begin() noexcept -> iterator { return iterator{detail::data(*this)}; }
+  inline constexpr auto begin() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::data(*this)}; }
 
-  inline constexpr auto end() const noexcept -> const_iterator { return const_iterator{detail::end(*this)}; }
+  inline constexpr auto end() const noexcept [[clang::lifetimebound]] -> const_iterator
+    { return const_iterator{detail::end(*this)}; }
 
-  inline constexpr auto cend() const noexcept -> const_iterator { return end(); }
+  inline constexpr auto cend() const noexcept [[clang::lifetimebound]] -> const_iterator { return end(); }
 
-  inline constexpr auto end() noexcept -> iterator { return iterator{detail::end(*this)}; }
+  inline constexpr auto end() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::end(*this)}; }
 
-  constexpr operator view_type() const noexcept { return view_type{data(), size()}; }
+  constexpr operator view_type() const noexcept [[clang::lifetimebound]] { return view_type{data(), size()}; }
 
-  constexpr auto view() const noexcept -> view_type { return view_type{data(), size()}; }
+  constexpr auto view() const noexcept [[clang::lifetimebound]] -> view_type { return view_type{data(), size()}; }
 
-  inline constexpr auto rbegin() noexcept -> reverse_iterator { return reverse_iterator{end()}; }
+  inline constexpr auto rbegin() noexcept [[clang::lifetimebound]] -> reverse_iterator
+    { return reverse_iterator{end()}; }
 
-  inline constexpr auto rbegin() const noexcept -> const_reverse_iterator { return const_reverse_iterator{end()}; }
+  inline constexpr auto rbegin() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{end()}; }
 
-  inline constexpr auto crbegin() const noexcept -> const_reverse_iterator { return rbegin(); }
+  inline constexpr auto crbegin() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator { return rbegin(); }
 
-  inline constexpr auto rend() noexcept -> reverse_iterator { return reverse_iterator{begin()}; }
+  inline constexpr auto rend() noexcept [[clang::lifetimebound]] -> reverse_iterator
+    { return reverse_iterator{begin()}; }
 
-  inline constexpr auto rend() const noexcept -> const_reverse_iterator { return const_reverse_iterator{begin()}; }
+  inline constexpr auto rend() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator
+    { return const_reverse_iterator{begin()}; }
 
-  inline constexpr auto crend() const noexcept -> const_reverse_iterator { return rend(); }
+  inline constexpr auto crend() const noexcept [[clang::lifetimebound]] -> const_reverse_iterator { return rend(); }
 
-  inline constexpr auto front() const noexcept -> char_type const & { return detail::front(*this); }
+  inline constexpr auto front() const noexcept [[clang::lifetimebound]] -> char_type const &
+    { return detail::front(*this); }
 
-  inline constexpr auto front() noexcept -> char_type & { return detail::front(*this); }
+  inline constexpr auto front() noexcept [[clang::lifetimebound]] -> char_type & { return detail::front(*this); }
 
-  inline constexpr auto back() const noexcept -> char_type const & { return detail::back(*this); }
+  inline constexpr auto back() const noexcept [[clang::lifetimebound]] -> char_type const &
+    { return detail::back(*this); }
 
-  inline constexpr auto back() noexcept -> char_type & { return detail::back(*this); }
+  inline constexpr auto back() noexcept [[clang::lifetimebound]] -> char_type & { return detail::back(*this); }
 
   constexpr void clear() noexcept { detail::string::clear(storage_); }
 
@@ -371,13 +383,14 @@ basic_string_t
     detail::string::shrink_to_fit(storage_);
     }
 
-  constexpr auto insert(size_type index, size_type count, char_type ch) -> basic_string_t &
+  constexpr auto insert(size_type index, size_type count, char_type ch) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::insert_fill(storage_, index, count, ch);
     return *this;
     }
 
-  constexpr auto insert(size_type index, std::convertible_to<view_type> auto const & s) -> basic_string_t &
+  constexpr auto insert(size_type index, std::convertible_to<view_type> auto const & s) [[clang::lifetimebound]]
+  -> basic_string_t &
     {
     view_type t{static_cast<view_type>(s)};
     detail::string::insert_copy(storage_, index, t.begin(), t.end());
@@ -385,20 +398,20 @@ basic_string_t
     }
 
   template<std::forward_iterator forward_it>
-  constexpr auto insert(size_type index, forward_it first, forward_it last) -> basic_string_t &
+  constexpr auto insert(size_type index, forward_it first, forward_it last) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::insert_copy(storage_, index, first, last);
     return *this;
     }
 
-  inline constexpr auto insert(const_iterator pos, char_type ch) -> iterator
+  inline constexpr auto insert(const_iterator pos, char_type ch) [[clang::lifetimebound]] -> iterator
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), size_type(1), ch);
     return std::next(begin(), upos);
     }
 
-  inline constexpr auto insert(const_iterator pos, size_type count, char_type ch) -> iterator
+  inline constexpr auto insert(const_iterator pos, size_type count, char_type ch) [[clang::lifetimebound]] -> iterator
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), count, ch);
@@ -406,20 +419,21 @@ basic_string_t
     }
 
   template<std::forward_iterator forward_it>
-  inline constexpr auto insert(const_iterator pos, forward_it first, forward_it last) -> iterator
+  inline constexpr auto insert(const_iterator pos, forward_it first, forward_it last) [[clang::lifetimebound]]
+  -> iterator
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(upos, first, last);
     return std::next(begin(), upos);
     }
 
-  constexpr auto append(size_type count, char_type ch) -> basic_string_t &
+  constexpr auto append(size_type count, char_type ch) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::append_fill(storage_, count, ch);
     return *this;
     }
 
-  constexpr auto append(std::convertible_to<view_type> auto const & s) -> basic_string_t &
+  constexpr auto append(std::convertible_to<view_type> auto const & s) [[clang::lifetimebound]] -> basic_string_t &
     {
     view_type t{static_cast<view_type>(s)};
     detail::string::append_copy(storage_, t.begin(), t.end());
@@ -428,7 +442,7 @@ basic_string_t
 
   inline constexpr auto
     append(std::convertible_to<view_type> auto const & s, size_type index_str, size_type count = npos)
-      -> basic_string_t &
+      [[clang::lifetimebound]] -> basic_string_t &
     {
     view_type t{static_cast<view_type>(s).substr(index_str, count)};
     append(t);
@@ -436,7 +450,7 @@ basic_string_t
     }
 
   template<std::forward_iterator forward_it>
-  constexpr auto append(forward_it first, forward_it last) -> basic_string_t &
+  constexpr auto append(forward_it first, forward_it last) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::append_copy(storage_, first, last);
     return *this;
@@ -444,28 +458,29 @@ basic_string_t
 
   constexpr void push_back(char_type ch) { detail::string::push_back(storage_, ch); }
 
-  inline constexpr auto operator+=(char_type ch) -> basic_string_t &
+  inline constexpr auto operator+=(char_type ch) [[clang::lifetimebound]] -> basic_string_t &
     {
     push_back(ch);
     return *this;
     }
 
-  inline constexpr auto operator+=(std::convertible_to<view_type> auto s) -> basic_string_t & { return append(s); }
+  inline constexpr auto operator+=(std::convertible_to<view_type> auto s) [[clang::lifetimebound]] -> basic_string_t &
+    { return append(s); }
 
-  constexpr auto erase(size_type index, size_type count = npos) -> basic_string_t &
+  constexpr auto erase(size_type index, size_type count = npos) [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::erase(storage_, index, count);
     return *this;
     }
 
-  constexpr auto erase(const_iterator pos) -> iterator
+  constexpr auto erase(const_iterator pos) [[clang::lifetimebound]] -> iterator
     {
     size_type const index{static_cast<size_type>(std::distance(cbegin(), pos))};
     detail::string::erase(storage_, index, 1u);
     return std::next(begin(), index);
     }
 
-  constexpr auto erase(const_iterator first, const_iterator last) -> iterator
+  constexpr auto erase(const_iterator first, const_iterator last) [[clang::lifetimebound]] -> iterator
     {
     size_type const index{static_cast<size_type>(std::distance(cbegin(), first))};
     if(last != cend()) [[unlikely]]
@@ -481,7 +496,8 @@ basic_string_t
 
   constexpr void pop_back() { detail::string::pop_back(storage_); }
 
-  inline constexpr auto substr(size_type pos, size_type count = npos) const noexcept -> view_type
+  inline constexpr auto substr(size_type pos, size_type count = npos) const noexcept [[clang::lifetimebound]]
+  -> view_type
     {
     return view().substr(pos, count);
     }
@@ -579,7 +595,7 @@ basic_string_t
     }
 
   constexpr auto replace(size_type pos, size_type count, std::convertible_to<view_type> auto const & v)
-    -> basic_string_t &
+    [[clang::lifetimebound]] -> basic_string_t &
     {
     detail::string::replace_copy(storage_, pos, count, v.begin(), v.end());
     return *this;
@@ -588,7 +604,7 @@ basic_string_t
   template<std::forward_iterator iterator>
     requires std::same_as<char_type, std::iter_value_t<iterator>>
   inline constexpr auto replace(const_iterator first, const_iterator last, iterator first2, iterator last2)
-    -> basic_string_t &
+    [[clang::lifetimebound]] -> basic_string_t &
     {
     auto pos{static_cast<size_type>(std::distance(cbegin(), first))};
     auto count{static_cast<size_type>(std::distance(first, last))};
@@ -598,21 +614,22 @@ basic_string_t
 
   inline constexpr auto
     replace(const_iterator first, const_iterator last, std::convertible_to<view_type> auto const & v)
-      -> basic_string_t &
+      [[clang::lifetimebound]] -> basic_string_t &
     {
     auto pos{static_cast<size_type>(std::distance(cbegin(), first))};
     auto count{static_cast<size_type>(std::distance(first, last))};
     return replace(pos, count, v);
     }
 
-  constexpr auto replace(size_type pos, size_type count, size_type count2, char_type ch) -> basic_string_t &
+  constexpr auto replace(size_type pos, size_type count, size_type count2, char_type ch) [[clang::lifetimebound]]
+  -> basic_string_t &
     {
     detail::string::replace_fill(storage_, pos, count, count2, ch);
     return *this;
     }
 
   inline constexpr auto replace(const_iterator first, const_iterator last, size_type count2, char_type ch)
-    -> basic_string_t &
+    [[clang::lifetimebound]] -> basic_string_t &
     {
     auto pos{static_cast<size_type>(std::distance(cbegin(), first))};
     auto count{static_cast<size_type>(std::distance(first, last))};
@@ -690,35 +707,35 @@ inline constexpr auto capacity(basic_string_t<V, N, T> const & str) noexcept ->
 
 template<concepts::same_as_basic_string basic_string_type, concepts::unsigned_arithmetic_integral index_type>
 [[nodiscard]]
-inline constexpr auto at(basic_string_type & str, index_type index) noexcept
+inline constexpr auto at(basic_string_type & str [[clang::lifetimebound]], index_type index) noexcept
   {
   return str.at(index);
   }
 
 template<concepts::same_as_basic_string basic_string_type>
 [[nodiscard]]
-inline constexpr auto begin(basic_string_type & str) noexcept
+inline constexpr auto begin(basic_string_type & str [[clang::lifetimebound]]) noexcept
   {
   return str.begin();
   }
 
 template<typename V, uint64_t N, typename T>
 [[nodiscard]]
-inline constexpr auto cbegin(basic_string_t<V, N, T> const & str) noexcept
+inline constexpr auto cbegin(basic_string_t<V, N, T> const & str [[clang::lifetimebound]]) noexcept
   {
   return str.begin();
   }
 
 template<concepts::same_as_basic_string basic_string_type>
 [[nodiscard]]
-inline constexpr auto end(basic_string_type & str) noexcept
+inline constexpr auto end(basic_string_type & str [[clang::lifetimebound]]) noexcept
   {
   return str.end();
   }
 
 template<concepts::same_as_basic_string basic_string_type>
 [[nodiscard]]
-inline constexpr auto data(basic_string_type & str) noexcept
+inline constexpr auto data(basic_string_type & str [[clang::lifetimebound]]) noexcept
   {
   return str.data();
   }

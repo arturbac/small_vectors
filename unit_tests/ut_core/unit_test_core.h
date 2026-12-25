@@ -351,7 +351,7 @@ struct [[clang::trivial_abi]] non_trivial
   void swap(non_trivial & r) noexcept { std::swap(value_, r.value_); }
   };
 
-inline std::ostream & operator<<(std::ostream & stream, non_trivial const & v)
+inline std::ostream & operator<<(std::ostream & stream [[clang::lifetimebound]], non_trivial const & v)
   {
   stream << v.value_;
   return stream;

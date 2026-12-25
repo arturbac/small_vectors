@@ -66,6 +66,8 @@ option(
 
 add_library(small_vectors)
 target_compile_features(small_vectors PUBLIC cxx_std_23)
+# gcc warns about every attribute of clang in the headers
+target_compile_options(small_vectors PUBLIC $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes=clang::>)
 target_sources(
   small_vectors
   PRIVATE source/safe_buffers.cc

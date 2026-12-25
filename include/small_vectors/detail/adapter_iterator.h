@@ -43,7 +43,7 @@ struct adapter_iterator
     return current_;
     }
 
-  inline constexpr auto operator++() noexcept -> adapter_iterator &
+  inline constexpr auto operator++() noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::forward_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -64,7 +64,7 @@ struct adapter_iterator
     }
 
   // bidirectional
-  inline constexpr auto operator--() noexcept -> adapter_iterator &
+  inline constexpr auto operator--() noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::bidirectional_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -98,7 +98,7 @@ struct adapter_iterator
 #endif
     }
 
-  inline constexpr auto operator+=(difference_type index) noexcept -> adapter_iterator &
+  inline constexpr auto operator+=(difference_type index) noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::random_access_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -124,7 +124,7 @@ struct adapter_iterator
 #endif
     }
 
-  inline constexpr auto operator-=(difference_type index) noexcept -> adapter_iterator &
+  inline constexpr auto operator-=(difference_type index) noexcept [[clang::lifetimebound]] -> adapter_iterator &
     requires std::random_access_iterator<iterator_type>
     {
 #ifdef __clang__
@@ -151,7 +151,7 @@ struct adapter_iterator
     }
 
   [[nodiscard]]
-  inline constexpr auto base() const noexcept -> iterator_type const &
+  inline constexpr auto base() const noexcept [[clang::lifetimebound]] -> iterator_type const &
     {
     return current_;
     }

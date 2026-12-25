@@ -64,14 +64,14 @@ private:
   value_type value_;
 
 public:
-  constexpr auto value() const noexcept -> value_type const & { return value_; }
+  constexpr auto value() const noexcept [[clang::lifetimebound]] -> value_type const & { return value_; }
 
-  constexpr auto operator*() const noexcept -> value_type const & { return value_; }
+  constexpr auto operator*() const noexcept [[clang::lifetimebound]] -> value_type const & { return value_; }
 
-  constexpr auto operator*() noexcept -> value_type & { return value_; }
+  constexpr auto operator*() noexcept [[clang::lifetimebound]] -> value_type & { return value_; }
 
   // used only for implementing operators
-  constexpr auto ref_value() noexcept -> value_type & { return value_; }
+  constexpr auto ref_value() noexcept [[clang::lifetimebound]] -> value_type & { return value_; }
 
   static constexpr auto max() noexcept -> strong_type
     requires concepts::has_numeric_limits_max<value_type>
@@ -141,7 +141,8 @@ concept tag_ostream = requires {
 namespace small_vectors::inline v3_3::utils
   {
 template<small_vectors::concepts::stream_insertable value_type, small_vectors::concepts::tag_ostream tag>
-inline auto operator<<(std::ostream & out, strong_type<value_type, tag> const & value) -> std::ostream &
+inline auto operator<<(std::ostream & out [[clang::lifetimebound]], strong_type<value_type, tag> const & value)
+  -> std::ostream &
   {
   out << *value;
   return out;
@@ -162,7 +163,8 @@ namespace concepts
   }  // namespace concepts
 
 template<small_vectors::concepts::prefix_incrementable value_type, concepts::tag_arithemtic tag>
-constexpr auto operator++(strong_type<value_type, tag> & v) noexcept -> strong_type<value_type, tag> &
+constexpr auto operator++(strong_type<value_type, tag> & v [[clang::lifetimebound]]) noexcept
+  -> strong_type<value_type, tag> &
   {
   ++v.ref_value();
   return v;
@@ -177,7 +179,8 @@ constexpr auto operator++(strong_type<value_type, tag> & v, int) noexcept -> str
   }
 
 template<small_vectors::concepts::prefix_decrementable value_type, concepts::tag_arithemtic tag>
-constexpr auto operator--(strong_type<value_type, tag> & v) noexcept -> strong_type<value_type, tag> const &
+constexpr auto operator--(strong_type<value_type, tag> & v [[clang::lifetimebound]]) noexcept
+  -> strong_type<value_type, tag> const &
   {
   --v.ref_value();
   return v;
@@ -403,40 +406,45 @@ inline constexpr auto
 //
 //--------------------------------------------------------------------------------------------------------------
 template<small_vectors::concepts::addable_assign value_type, concepts::tag_arithemtic tag>
-constexpr auto operator+=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator+=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() += rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::subtractable_assign value_type, concepts::tag_arithemtic tag>
-constexpr auto operator-=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator-=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() -= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::multiplicatable_assign value_type, concepts::tag_arithemtic tag>
-constexpr auto operator*=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator*=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() *= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::dividable_assign value_type, concepts::tag_arithemtic tag>
-constexpr auto operator/=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator/=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() /= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::has_modulo_assign value_type, concepts::tag_arithemtic tag>
-constexpr auto operator%=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator%=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() %= rhs.value();
   return v;
@@ -449,40 +457,45 @@ constexpr auto operator%=(strong_type<value_type, tag> & v, strong_type<value_ty
 //--------------------------------------------------------------------------------------------------------------
 
 template<small_vectors::concepts::has_bitwise_xor_assign value_type, concepts::tag_binary_operators tag>
-constexpr auto operator^=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator^=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() ^= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::has_left_shift_assign value_type, concepts::tag_binary_operators tag>
-constexpr auto operator<<=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator<<=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() <<= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::has_right_shift_assign value_type, concepts::tag_binary_operators tag>
-constexpr auto operator>>=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator>>=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() >>= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::has_bitwise_and_assign value_type, concepts::tag_binary_operators tag>
-constexpr auto operator&=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator&=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() &= rhs.value();
   return v;
   }
 
 template<small_vectors::concepts::has_bitwise_or_assign value_type, concepts::tag_binary_operators tag>
-constexpr auto operator|=(strong_type<value_type, tag> & v, strong_type<value_type, tag> const & rhs) noexcept
-  -> strong_type<value_type, tag> &
+constexpr auto operator|=(
+  strong_type<value_type, tag> & v [[clang::lifetimebound]], strong_type<value_type, tag> const & rhs
+) noexcept -> strong_type<value_type, tag> &
   {
   v.ref_value() |= rhs.value();
   return v;

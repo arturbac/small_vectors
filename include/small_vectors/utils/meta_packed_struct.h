@@ -48,13 +48,13 @@ namespace detail
     };
 
   template<auto tag_value, uint8_t bit_width, typename value_type>
-  constexpr auto & get(member<value_type, tag_value, bit_width> & m) noexcept
+  constexpr auto & get(member<value_type, tag_value, bit_width> & m [[clang::lifetimebound]]) noexcept
     {
     return m.value;
     }
 
   template<auto tag_value, uint8_t bit_width, typename value_type>
-  constexpr auto const & get(member<value_type, tag_value, bit_width> const & m) noexcept
+  constexpr auto const & get(member<value_type, tag_value, bit_width> const & m [[clang::lifetimebound]]) noexcept
     {
     return m.value;
     }
@@ -261,14 +261,14 @@ struct meta_packed_struct : detail::meta_packed_struct_impl<Members...>
 
   template<auto tag_value>
     requires detail::enum_struct<decltype(tag_value)>
-  constexpr decltype(auto) get() noexcept
+  constexpr decltype(auto) get() noexcept [[clang::lifetimebound]]
     {
     return detail::get<tag_value>(*this);
     }
 
   template<auto tag_value>
     requires detail::enum_struct<decltype(tag_value)>
-  constexpr decltype(auto) get() const noexcept
+  constexpr decltype(auto) get() const noexcept [[clang::lifetimebound]]
     {
     return detail::get<tag_value>(*this);
     }
@@ -304,7 +304,7 @@ constexpr auto unpack_value(pack_type pack)
 
 template<auto tag_value, typename meta_packed_struct>
   requires detail::enum_struct<decltype(tag_value)>
-constexpr decltype(auto) get(meta_packed_struct && s)
+constexpr decltype(auto) get(meta_packed_struct && s [[clang::lifetimebound]])
   {
   return detail::get<tag_value>(std::forward<meta_packed_struct>(s));
   }

@@ -206,10 +206,10 @@ The minimum is C++23 with clang 22 or gcc 15, and CMake 3.31.
 ### Workflows tested in the CI
 - `cmake --workflow --preset="clang-22-release"` with libstdc++ of gcc 15, C++23
 - `cmake --workflow --preset="clang-22-libc++release"`, C++23
-- `cmake --workflow --preset="clang-23-release"` with libstdc++ of gcc 16, C++26
-- `cmake --workflow --preset="clang-23-libc++release"`, C++26
+- `cmake --workflow --preset="clang-23-release"` with libstdc++ of gcc 16, C++23
+- `cmake --workflow --preset="clang-23-libc++release"`, C++23
 - `cmake --workflow --preset="gcc-15-release"`, C++23
-- `cmake --workflow --preset="gcc-16-release"`, C++26
+- `cmake --workflow --preset="gcc-16-release"`, C++23
 
 ### MSVC
 - Tested intermittently

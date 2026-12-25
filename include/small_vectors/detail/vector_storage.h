@@ -78,13 +78,13 @@ struct aligned_storage_for_no_trivial
   alignas(value_type) std::byte data_[sizeof(value_type) * capacity];
 
   [[nodiscard]]
-  constexpr auto data() noexcept -> value_type *
+  constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type *>(&data_)));
     }
 
   [[nodiscard]]
-  constexpr auto data() const noexcept -> value_type const *
+  constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type const *>(&data_)));
     }
@@ -165,13 +165,13 @@ struct static_vector_storage
   constexpr static_vector_storage() noexcept : size_{} {}
 
   [[nodiscard]]
-  constexpr auto data() const noexcept -> value_type const *
+  constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return data_.data();
     }
 
   [[nodiscard]]
-  constexpr auto data() noexcept -> value_type *
+  constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return data_.data();
     }
@@ -600,7 +600,7 @@ struct small_vector_storage
   inline constexpr small_vector_storage_type active_storage() const noexcept { return active_; }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     if(active_ == buffered)
       return data_.buffered.data();
@@ -609,7 +609,7 @@ struct small_vector_storage
     }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     if(active_ == buffered)
       return data_.buffered.data();
@@ -896,13 +896,13 @@ struct small_vector_storage<V, S, 0u>
     }
 
   [[nodiscard]]
-  inline constexpr auto data() const noexcept -> value_type const *
+  inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return dynamic.data;
     }
 
   [[nodiscard]]
-  inline constexpr auto data() noexcept -> value_type *
+  inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return dynamic.data;
     }

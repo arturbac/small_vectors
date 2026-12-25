@@ -103,7 +103,7 @@ constexpr size_type growth(size_type old_size, size_type new_elements) noexcept
 template<typename vector_type, concepts::unsigned_arithmetic_integral size_type>
   requires has_index_operator<vector_type, size_type>
 [[nodiscard]]
-inline constexpr auto & at(vector_type & vec, size_type index) noexcept
+inline constexpr auto & at(vector_type & vec [[clang::lifetimebound]], size_type index) noexcept
   {
   assert(index < detail::size(vec));
   return vec[index];
@@ -156,7 +156,7 @@ concept has_data_and_size_member_function
 
 //-------------------------------------------------------------------------------------------------------------------
 [[nodiscard]]
-inline constexpr auto data(has_data_member_function auto & vec) noexcept
+inline constexpr auto data(has_data_member_function auto & vec [[clang::lifetimebound]]) noexcept
   {
   return vec.data();
   }
@@ -203,32 +203,33 @@ internal_data_context_t(vector_type & vec) -> internal_data_context_t<vector_typ
 
 //-------------------------------------------------------------------------------------------------------------------
 [[nodiscard]]
-inline constexpr auto begin(has_data_member_function auto & vec) noexcept
+inline constexpr auto begin(has_data_member_function auto & vec [[clang::lifetimebound]]) noexcept
   {
   return detail::data(vec);
   }
 
 //-------------------------------------------------------------------------------------------------------------------
 [[nodiscard]]
-inline constexpr auto cbegin(has_data_member_function auto const & vec) noexcept
+inline constexpr auto cbegin(has_data_member_function auto const & vec [[clang::lifetimebound]]) noexcept
   {
   return detail::begin(vec);
   }
 
 //-------------------------------------------------------------------------------------------------------------------
 [[nodiscard]]
-inline constexpr auto end(has_data_and_size_member_function auto & vec) noexcept
+inline constexpr auto end(has_data_and_size_member_function auto & vec [[clang::lifetimebound]]) noexcept
   {
   return unext(detail::begin(vec), detail::size(vec));
   }
 
 //-------------------------------------------------------------------------------------------------------------------
-inline constexpr auto & front(has_data_member_function auto & vec) noexcept { return *detail::data(vec); }
+inline constexpr auto & front(has_data_member_function auto & vec [[clang::lifetimebound]]) noexcept
+  { return *detail::data(vec); }
 
 //-------------------------------------------------------------------------------------------------------------------
 ///\brief Returns a reference to the last element in the container.
 ///\warning Calling back on an empty container causes undefined behavior.
-inline constexpr auto & back(has_data_and_size_member_function auto & vec) noexcept
+inline constexpr auto & back(has_data_and_size_member_function auto & vec [[clang::lifetimebound]]) noexcept
   {
   return detail::at(vec, nic_sub(detail::size(vec), 1u));
   }
@@ -271,7 +272,9 @@ template<typename vector_type>
     typename vector_type::size_type;
   }
 inline constexpr auto erase_at_end(
-  vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::const_iterator pos
+  vector_type & vec [[clang::lifetimebound]],
+  internal_data_context_t<vector_type> const & my,
+  typename vector_type::const_iterator pos
 ) noexcept -> typename vector_type::iterator
   {
   using size_type = typename vector_type::size_type;
@@ -291,7 +294,8 @@ template<typename vector_type>
     typename vector_type::const_iterator;
     typename vector_type::size_type;
   }
-inline constexpr auto erase_at_end(vector_type & vec, typename vector_type::const_iterator pos) noexcept ->
+inline constexpr auto
+  erase_at_end(vector_type & vec [[clang::lifetimebound]], typename vector_type::const_iterator pos) noexcept ->
   typename vector_type::iterator
   {
   internal_data_context_t const my{vec};
@@ -331,7 +335,7 @@ concept vector_value_move_assignable = requires(vector_type & vec) {
 ///         If pos refers to the last element, then the end() iterator is returned
 template<vector_value_move_assignable vector_type>
 inline constexpr auto erase(
-  vector_type & vec, typename vector_type::const_iterator pos
+  vector_type & vec [[clang::lifetimebound]], typename vector_type::const_iterator pos
 ) noexcept(std::is_nothrow_move_assignable_v<typename vector_type::value_type>) -> typename vector_type::iterator
   {
   using value_type = typename vector_type::value_type;
@@ -360,7 +364,9 @@ inline constexpr auto erase(
 ///         If [first, last) is an empty range, then last is returned.
 template<vector_value_move_assignable vector_type>
 inline constexpr auto erase(
-  vector_type & vec, typename vector_type::const_iterator first, typename vector_type::const_iterator last
+  vector_type & vec [[clang::lifetimebound]],
+  typename vector_type::const_iterator first,
+  typename vector_type::const_iterator last
 ) noexcept(std::is_nothrow_move_assignable_v<typename vector_type::value_type>) -> typename vector_type::iterator
   {
   using size_type = typename vector_type::size_type;

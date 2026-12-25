@@ -43,13 +43,14 @@ struct inclass_storage_t
 namespace inclass_storage
   {
   template<concepts::same_as_inclass_storage storage_type>
-  constexpr auto ptr(storage_type & store) noexcept -> typename storage_type::value_type *
+  constexpr auto ptr(storage_type & store [[clang::lifetimebound]]) noexcept -> typename storage_type::value_type *
     {
     return std::launder(reinterpret_cast<typename storage_type::value_type *>(&store.data[0]));
     }
 
   template<concepts::same_as_inclass_storage storage_type>
-  constexpr auto ptr(storage_type const & store) noexcept -> typename storage_type::value_type const *
+  constexpr auto ptr(storage_type const & store [[clang::lifetimebound]]) noexcept ->
+    typename storage_type::value_type const *
     {
     return std::launder(reinterpret_cast<typename storage_type::value_type const *>(&store.data[0]));
     }
@@ -170,12 +171,12 @@ struct inclass_store_t
   store_t store_;
 
 private:
-  constexpr auto ptr() noexcept -> value_type *
+  constexpr auto ptr() noexcept [[clang::lifetimebound]] -> value_type *
     {
     return std::launder(reinterpret_cast<value_type *>(&store_.data[0]));
     }
 
-  constexpr auto ptr() const noexcept -> value_type const *
+  constexpr auto ptr() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
     return std::launder(reinterpret_cast<value_type const *>(&store_.data[0]));
     }
@@ -255,13 +256,13 @@ public:
     requires std::is_trivially_destructible_v<value_type>
   = default;
 
-  constexpr auto operator*() noexcept -> value_type & { return *ptr(); }
+  constexpr auto operator*() noexcept [[clang::lifetimebound]] -> value_type & { return *ptr(); }
 
-  constexpr auto operator*() const noexcept -> value_type const & { return *ptr(); }
+  constexpr auto operator*() const noexcept [[clang::lifetimebound]] -> value_type const & { return *ptr(); }
 
-  constexpr auto operator->() noexcept -> value_type * { return ptr(); }
+  constexpr auto operator->() noexcept [[clang::lifetimebound]] -> value_type * { return ptr(); }
 
-  constexpr auto operator->() const noexcept -> value_type const * { return ptr(); }
+  constexpr auto operator->() const noexcept [[clang::lifetimebound]] -> value_type const * { return ptr(); }
   };
 
   }  // namespace small_vectors::inline v3_3

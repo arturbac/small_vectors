@@ -29,31 +29,31 @@ basic_fixed_string
     }
 
   [[nodiscard]]
-  constexpr auto begin() const noexcept -> const_iterator
+  constexpr auto begin() const noexcept [[clang::lifetimebound]] -> const_iterator
     {
     return const_iterator{&data_[0]};
     }
 
   [[nodiscard]]
-  constexpr auto begin() noexcept -> iterator
+  constexpr auto begin() noexcept [[clang::lifetimebound]] -> iterator
     {
     return iterator{&data_[0]};
     }
 
   [[nodiscard]]
-  constexpr auto data() noexcept -> char_type *
+  constexpr auto data() noexcept [[clang::lifetimebound]] -> char_type *
     {
     return &data_[0];
     }
 
   [[nodiscard]]
-  constexpr auto data() const noexcept -> char_type const *
+  constexpr auto data() const noexcept [[clang::lifetimebound]] -> char_type const *
     {
     return &data_[0];
     }
 
   [[nodiscard]]
-  constexpr auto end() const noexcept -> const_iterator
+  constexpr auto end() const noexcept [[clang::lifetimebound]] -> const_iterator
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return const_iterator{&data_[N]};
@@ -61,7 +61,7 @@ basic_fixed_string
     }
 
   [[nodiscard]]
-  constexpr auto end() noexcept -> iterator
+  constexpr auto end() noexcept [[clang::lifetimebound]] -> iterator
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       return iterator{&data_[N]};
@@ -70,7 +70,7 @@ basic_fixed_string
 
   [[nodiscard]]
   inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) const noexcept
-    -> char_type const &
+    [[clang::lifetimebound]] -> char_type const &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       if constexpr(detail::check_valid_element_access)
@@ -83,7 +83,8 @@ basic_fixed_string
     }
 
   [[nodiscard]]
-  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept -> char_type &
+  inline constexpr auto operator[](concepts::unsigned_arithmetic_integral auto index) noexcept [[clang::lifetimebound]]
+  -> char_type &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       if constexpr(detail::check_valid_element_access)
@@ -96,7 +97,8 @@ basic_fixed_string
     }
 
   [[nodiscard]]
-  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) const noexcept -> char_type const &
+  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) const noexcept [[clang::lifetimebound]]
+  -> char_type const &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       if constexpr(detail::check_valid_element_access)
@@ -109,7 +111,8 @@ basic_fixed_string
     }
 
   [[nodiscard]]
-  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) noexcept -> char_type &
+  inline constexpr auto at(concepts::unsigned_arithmetic_integral auto index) noexcept [[clang::lifetimebound]]
+  -> char_type &
     {
     small_vectors_clang_unsafe_buffer_usage_begin  //
       if constexpr(detail::check_valid_element_access)
@@ -138,16 +141,19 @@ basic_fixed_string
     small_vectors_clang_unsafe_buffer_usage_end  //
     }
 
-  constexpr auto view() const noexcept -> std::basic_string_view<char_type> { return {&data_[0], N}; }
+  constexpr auto view() const noexcept [[clang::lifetimebound]] -> std::basic_string_view<char_type>
+    { return {&data_[0], N}; }
 
   /// this is for use cases where basic_fixed_string is used as buffor with extra length and length must be determined
   /// by "\0"
-  constexpr auto null_terminated_buffor_view() const noexcept -> std::basic_string_view<char_type>
+  constexpr auto null_terminated_buffor_view() const noexcept [[clang::lifetimebound]]
+  -> std::basic_string_view<char_type>
     {
     return {&data_[0], std::char_traits<char_type>::length(&data_[0])};
     }
 
-  constexpr operator std::basic_string_view<char_type>() const noexcept { return {&data_[0], N}; }
+  constexpr operator std::basic_string_view<char_type>() const noexcept [[clang::lifetimebound]]
+    { return {&data_[0], N}; }
 
   constexpr auto operator<=>(basic_fixed_string<char_type, N> const &) const noexcept = default;
 

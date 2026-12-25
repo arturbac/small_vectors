@@ -18,9 +18,12 @@ struct bound_leaning_lower_bound_fn
     typename compare_type>
     requires std::
       invocable<compare_type, typename std::iterator_traits<iterator>::value_type const &, value_type const &>
-    constexpr auto operator()(iterator first, sentinel last, value_type const & v, compare_type less) const noexcept(
-      noexcept(less(*first, v))
-    ) -> iterator
+    constexpr auto operator()(
+      iterator first [[clang::lifetimebound]],
+      sentinel last [[clang::lifetimebound]],
+      value_type const & v,
+      compare_type less
+    ) const noexcept(noexcept(less(*first, v))) -> iterator
     {
     if(first == last)
       return iterator(last);  // Convert sentinel to iterator if they're different types
