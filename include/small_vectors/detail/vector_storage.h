@@ -3,6 +3,7 @@
 #include <small_vectors/detail/lifetime.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <utility>
+#include <memory>
 #include <algorithm>
 #include <cstddef>
 #include <new>
@@ -203,6 +204,9 @@ struct static_vector_storage
   inline constexpr void assign_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
     requires std::movable<value_type>
     {
+    // self move assignment keeps the elements, otherwise they would be destroyed and then relocated
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
     constexpr bool use_nothrow
       = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
 
@@ -234,6 +238,9 @@ struct static_vector_storage
   constexpr void assign_copy(static_vector_storage<V, M> const & rh)
     requires(M <= buffered_capacity && std::copy_constructible<value_type>)
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       destroy_range(data(), size_type(0u), size_);
 
@@ -680,6 +687,9 @@ struct small_vector_storage
   constexpr void assign_move(small_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
     requires std::movable<value_type>
     {
+    // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
     constexpr bool use_nothrow
       = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
 
@@ -791,6 +801,9 @@ struct small_vector_storage
   constexpr void assign_copy(small_vector_storage<V, S, M> const & rh)
     requires std::copyable<value_type>
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       destroy_range(data(), size_type(0u), size_);
 

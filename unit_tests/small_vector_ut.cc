@@ -10,6 +10,8 @@
 // #include <small_vectors/detail/gdb_pretty_printer.h>
 #include <iostream>
 #include <vector>
+#include <string>
+#include <algorithm>
 
 namespace small_vectors
   {
@@ -2489,6 +2491,46 @@ static boost::ut::suite small_vector_insert_count = []
         << "at end " << at_end;
       expect(vec.size() == 100u) << "at end " << at_end << ", size " << unsigned(vec.size());
       expect(vec.front() == 0 and vec.back() == 99) << "at end " << at_end << ", elements changed";
+      }
+  };
+};
+
+// regression: assignment of a vector to itself cleared it or left it in a broken state
+static boost::ut::suite small_vector_self_assignment = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint32_t>;
+
+  auto make_vector{
+    [](int count) -> vector_type
+    {
+      vector_type vec;
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      return vec;
+    }
+  };
+
+  "self_copy_assignment"_test = [&make_vector]
+  {
+    for(int const count: {2, 100})
+      {
+      vector_type vec{make_vector(count)};
+      vector_type const & alias{vec};
+      vec = alias;
+      expect(std::ranges::equal(vec, make_vector(count))) << "count " << count << ", size " << vec.size();
+      }
+  };
+
+  "self_move_assignment"_test = [&make_vector]
+  {
+    for(int const count: {2, 100})
+      {
+      vector_type vec{make_vector(count)};
+      vector_type & alias{vec};
+      vec = std::move(alias);
+      expect(vec.size() <= vec.capacity()) << "count " << count << ", size " << vec.size();
+      expect(std::ranges::equal(vec, make_vector(count))) << "count " << count << ", size " << vec.size();
       }
   };
 };

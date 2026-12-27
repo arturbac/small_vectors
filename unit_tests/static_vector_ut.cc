@@ -9,6 +9,8 @@
 
 #include <atomic>
 #include <vector>
+#include <string>
+#include <algorithm>
 #include <iostream>
 
 //____________________________________________________________________________//
@@ -810,5 +812,40 @@ static boost::ut::suite static_vector_split_by_half_odd = []
     expect(vec1.size() == 3u) << "vec1 size " << unsigned(vec1.size());
     expect(vec2.size() == 8u) << "vec2 size " << unsigned(vec2.size());
     expect(vec2.back() == 6) << "vec2 back " << vec2.back();
+  };
+};
+
+// regression: assignment of a vector to itself destroyed its elements
+static boost::ut::suite static_vector_self_assignment = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::static_vector<std::string, 4>;
+  static_assert(not small_vectors::concepts::trivially_copyable<std::string>);
+
+  auto make_vector{
+    []() -> vector_type
+    {
+      vector_type vec;
+      vec.emplace_back("first element longer than the small string buffer");
+      vec.emplace_back("second element longer than the small string buffer");
+      return vec;
+    }
+  };
+
+  "self_copy_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector()};
+    vector_type const & alias{vec};
+    vec = alias;
+    expect(std::ranges::equal(vec, make_vector())) << "size " << unsigned(vec.size());
+  };
+
+  "self_move_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector()};
+    vector_type & alias{vec};
+    vec = std::move(alias);
+    expect(vec.size() <= vec.capacity()) << "size " << unsigned(vec.size());
+    expect(std::ranges::equal(vec, make_vector())) << "size " << unsigned(vec.size());
   };
 };
