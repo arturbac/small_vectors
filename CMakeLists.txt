@@ -30,8 +30,6 @@ endif()
 
 set(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
-set(SMALL_VECTORS_EXPECTED_VTABLE_INSTANTATION OFF)
-
 # -----------------------------------------------------------------------------
 # options
 # -----------------------------------------------------------------------------
@@ -76,11 +74,6 @@ target_sources(
          BASE_DIRS
          $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
          $<INSTALL_INTERFACE:include>)
-
-if(SMALL_VECTORS_EXPECTED_VTABLE_INSTANTATION)
-  target_compile_definitions(small_vectors PUBLIC SMALL_VECTORS_EXPECTED_VTABLE_INSTANTATION=1)
-  target_sources(small_vectors PRIVATE source/expected.cc)
-endif()
 
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/ DESTINATION include)
 install(
