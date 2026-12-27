@@ -42,6 +42,10 @@ coll::small_vector<int32_t,size_t,0> vec10;
 
 ```
 
+`push_back` (member and free function) of a full `static_vector` throws `std::bad_alloc` and leaves the vector unchanged,
+like `small_vector::push_back` when the allocation fails. Before this change it dropped the element without any report.
+`emplace_back( vec, args ... )` returns `vector_outcome_e::out_of_storage` instead of throwing.
+
 #### expected/unexpected
 ```C++
 using expected_type = expected<value_type,error_type>;

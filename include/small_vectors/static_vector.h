@@ -231,11 +231,12 @@ static_vector : public conditional_trivial_reloc_base<V>
       return detail::emplace_back_unchecked(*this, std::forward<Args>(args)...);
     }
 
+  ///\brief Appends a new element to the end of the container
+  ///\throws std::bad_alloc when the container is full, the container stays unchanged;
+  ///        the standalone emplace_back( vector, args ... ) returns \ref vector_outcome_e::out_of_storage instead
   template<typename T>
-  inline constexpr void push_back(T && value) noexcept(noexcept(detail::emplace_back(*this, std::forward<T>(value))))
-    {
-    detail::emplace_back(*this, std::forward<T>(value));
-    }
+  inline constexpr void push_back(T && value)
+    { detail::handle_error(detail::emplace_back(*this, std::forward<T>(value))); }
 
   inline constexpr auto front() const noexcept [[clang::lifetimebound]] -> value_type const &
     { return detail::front(*this); }
@@ -480,12 +481,11 @@ inline constexpr vector_outcome_e emplace_back(static_vector<V, N> & vec, Args &
   return detail::emplace_back(vec, std::forward<Args>(args)...);
   }
 
+///\brief Appends a new element to the end of the container
+///\throws std::bad_alloc when the container is full, the container stays unchanged
 template<typename V, uint64_t N, typename T>
-inline constexpr void
-  push_back(static_vector<V, N> & vec, T && value) noexcept(noexcept(detail::emplace_back(vec, std::forward<T>(value))))
-  {
-  detail::emplace_back(vec, std::forward<T>(value));
-  }
+inline constexpr void push_back(static_vector<V, N> & vec, T && value)
+  { vec.push_back(std::forward<T>(value)); }
 
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::unchecked)

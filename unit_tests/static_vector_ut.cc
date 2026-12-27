@@ -849,3 +849,32 @@ static boost::ut::suite static_vector_self_assignment = []
     expect(std::ranges::equal(vec, make_vector())) << "size " << unsigned(vec.size());
   };
 };
+
+// regression: push_back into a full static_vector dropped the element without any report
+static boost::ut::suite static_vector_push_back_full = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::static_vector<int, 4>;
+  static_assert(not noexcept(std::declval<vector_type &>().push_back(1)));
+  static_assert(not noexcept(small_vectors::push_back(std::declval<vector_type &>(), 1)));
+
+  "push_back_full_throws"_test = []
+  {
+    auto make_full = []
+    {
+      vector_type vec;
+      for(int value{}; value != 4; ++value)
+        vec.emplace_back(value);
+      return vec;
+    };
+    auto const expected_elements{make_full()};
+
+    vector_type member{make_full()};
+    expect(throws<std::bad_alloc>([&member] { member.push_back(9); })) << "member push_back";
+    expect(std::ranges::equal(member, expected_elements)) << "member push_back changed the vector";
+
+    vector_type free{make_full()};
+    expect(throws<std::bad_alloc>([&free] { small_vectors::push_back(free, 9); })) << "free push_back";
+    expect(std::ranges::equal(free, expected_elements)) << "free push_back changed the vector";
+  };
+};
