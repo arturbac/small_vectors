@@ -2534,3 +2534,38 @@ static boost::ut::suite small_vector_self_assignment = []
       }
   };
 };
+
+// regression: assignment to itself of a small_vector without a buffer released or destroyed its elements
+static boost::ut::suite small_vector_no_buffer_self_assignment = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint32_t, 0u>;
+  static_assert(vector_type::buffered_capacity() == 0u);
+
+  auto make_vector{
+    [](int count) -> vector_type
+    {
+      vector_type vec;
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      return vec;
+    }
+  };
+
+  "no_buffer_self_copy_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector(10)};
+    vector_type const & alias{vec};
+    vec = alias;
+    expect(std::ranges::equal(vec, make_vector(10))) << "size " << vec.size();
+  };
+
+  "no_buffer_self_move_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector(10)};
+    vector_type & alias{vec};
+    vec = std::move(alias);
+    expect(vec.size() <= vec.capacity()) << "size " << vec.size();
+    expect(std::ranges::equal(vec, make_vector(10))) << "size " << vec.size();
+  };
+};

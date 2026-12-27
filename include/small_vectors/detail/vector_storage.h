@@ -947,6 +947,9 @@ struct small_vector_storage<V, S, 0u>
   constexpr void assign_move(small_vector_storage && rh) noexcept
     requires std::movable<value_type>
     {
+    // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
     size_type const old_size = size_;
     if(old_size != 0u)
       {
@@ -994,6 +997,9 @@ struct small_vector_storage<V, S, 0u>
   constexpr void assign_copy(small_vector_storage<V, S, M> const & rh)
     requires std::copyable<value_type>
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       if(size_ != 0u)
         destroy_range(data(), size_type(0u), size_);
