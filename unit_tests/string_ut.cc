@@ -1811,3 +1811,49 @@ static ut::suite basic_fixed_string_formatter_wchar = []
 
   }  // namespace small_vectors
 #endif
+
+// regression: a source longer than size_type can hold was truncated before the capacity check and copied whole
+static ut::suite static_string_source_length = []
+{
+  using namespace ut;
+  using string_type = small_vectors::static_string<32>;
+  static_assert(std::same_as<uint8_t, string_type::size_type>);
+
+  "source_length_construct"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      expect(throws<std::length_error>([&view] { string_type const text{view}; }))
+        << "view constructor, length " << length;
+      expect(throws<std::length_error>([&source] { string_type const text{source.begin(), source.end()}; }))
+        << "range constructor, length " << length;
+      }
+  };
+
+  "source_length_assign"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      string_type text{std::string_view{"keep"}};
+      expect(throws<std::length_error>([&text, &view] { text.assign(view); })) << "assign view, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed after assign view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.assign(source.begin(), source.end()); }))
+        << "assign range, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed after assign range, length " << length;
+      }
+  };
+
+  "source_length_fits"_test = []
+  {
+    std::string source;
+    source.resize(20u, 'x');
+    string_type const text{std::string_view{source}};
+    expect(text.size() == 20u) << "size " << unsigned(text.size());
+  };
+};

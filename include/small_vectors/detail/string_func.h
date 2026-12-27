@@ -5,6 +5,9 @@
 #include <string_view>
 #include <iterator>
 #include <ranges>
+#include <limits>
+#include <stdexcept>
+#include <utility>
 #include <small_vectors/utils/static_call_operator.h>
 
 namespace small_vectors::inline v3_3::detail::string
@@ -263,6 +266,18 @@ struct swap_t
 inline constexpr swap_t swap;
 
 //-------------------------------------------------------------------------------------------------------------------
+///\brief converts the length of a source range to size_type, the length with the null termination must fit in it
+///\throws std::length_error when it does not fit, a plain cast would truncate the length before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_source_size(std::integral auto count) -> size_type
+  {
+  if(std::cmp_greater(count, std::numeric_limits<size_type>::max() - null_termination)) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(count);
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
 template<detail_concepts::vector_storage vector_storage>
 struct copy_construct_t
   {
@@ -273,7 +288,7 @@ struct copy_construct_t
     {
     using size_type = typename vector_storage::size_type;
     return uninitialized_construct<vector_storage>(
-      static_cast<size_type>(std::ranges::distance(first, last)),
+      checked_source_size<size_type>(std::ranges::distance(first, last)),
       [&first, &last](auto * data) noexcept { return uninitialized_copy(first, last, data); }
     );
     }
@@ -292,7 +307,7 @@ struct assign_copy_t
     using size_type = typename vector_storage::size_type;
     uninitialized_assign(
       storage,
-      static_cast<size_type>(std::ranges::distance(first, last)),
+      checked_source_size<size_type>(std::ranges::distance(first, last)),
       [&first, &last](auto * data) noexcept { return uninitialized_copy(first, last, data); }
     );
     }
