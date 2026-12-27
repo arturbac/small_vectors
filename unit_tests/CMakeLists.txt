@@ -147,6 +147,13 @@ if(NOT MSVC)
         -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_dangling.cc)
     set_tests_properties(expected_dangling PROPERTIES PASS_REGULAR_EXPRESSION
                                                       "expected_dangling\\.cc:8:[^\n]*temporary.*expected_dangling\\.cc:9:[^\n]*temporary")
+    # the tests above build with -Wno-weak-vtables, this one checks the pragma of expected.h without it
+    add_test(
+      NAME expected_weak_vtables
+      COMMAND
+        ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
+        -Werror=weak-vtables -I${PROJECT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/compile_pass/expected_weak_vtables.cc)
   endif()
 endif()
 
