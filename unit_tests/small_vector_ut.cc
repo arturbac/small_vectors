@@ -9,6 +9,7 @@
 #include <unit_test_core.h>
 // #include <small_vectors/detail/gdb_pretty_printer.h>
 #include <iostream>
+#include <vector>
 
 namespace small_vectors
   {
@@ -2467,3 +2468,27 @@ int main()
   return result ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
+
+// regression: an insert count larger than size_type can hold was truncated and only a part was inserted
+static boost::ut::suite small_vector_insert_count = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint8_t>;
+
+  "insert_count_over_size_type"_test = []
+  {
+    std::vector<int> source;
+    source.resize(300u, 7);
+    for(bool const at_end: {false, true})
+      {
+      vector_type vec;
+      for(int value{}; value != 100; ++value)
+        vec.emplace_back(value);
+      auto const itpos{at_end ? vec.cend() : vec.cbegin()};
+      expect(throws<std::bad_alloc>([&vec, &itpos, &source] { vec.insert(itpos, source.begin(), source.end()); }))
+        << "at end " << at_end;
+      expect(vec.size() == 100u) << "at end " << at_end << ", size " << unsigned(vec.size());
+      expect(vec.front() == 0 and vec.back() == 99) << "at end " << at_end << ", elements changed";
+      }
+  };
+};

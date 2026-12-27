@@ -7,6 +7,8 @@
 #include <new>
 #include <stdexcept>
 #include <cassert>
+#include <limits>
+#include <utility>
 
 namespace small_vectors::inline v3_3::detail
   {
@@ -605,9 +607,12 @@ inline constexpr vector_outcome_e insert(
     return vector_outcome_e::invalid_source_range;
     }
 
-  size_type const u_new_el_count{static_cast<size_type>(new_el_count)};
-
   internal_data_context_t const my{vec};
+  // checked before the cast to size_type, a truncated count would pass the free space check
+  if(std::cmp_greater(new_el_count, std::numeric_limits<size_type>::max() - my.size())) [[unlikely]]
+    return vector_outcome_e::out_of_storage;
+
+  size_type const u_new_el_count{static_cast<size_type>(new_el_count)};
   auto itpos{unext(my.begin(), udistance<size_type>(my.cbegin(), citpos))};
   // comparing unsigned cast of new_el_count prevents working with negative range in itbeg, itend
   if(u_new_el_count <= my.free_space())

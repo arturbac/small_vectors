@@ -8,6 +8,7 @@
 #include <unit_test_core.h>
 
 #include <atomic>
+#include <vector>
 #include <iostream>
 
 //____________________________________________________________________________//
@@ -748,3 +749,28 @@ int main()
   return result ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
+// regression: an insert count larger than size_type can hold was truncated before the free space check
+static boost::ut::suite static_vector_insert_count = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::static_vector<int, 200>;
+  static_assert(std::same_as<uint8_t, vector_type::size_type>);
+
+  "insert_count_over_size_type"_test = []
+  {
+    std::vector<int> source;
+    source.resize(300u, 7);
+    for(bool const at_end: {false, true})
+      {
+      vector_type vec;
+      for(int value{}; value != 100; ++value)
+        vec.emplace_back(value);
+      auto const itpos{at_end ? vec.end() : vec.begin()};
+      auto const res{small_vectors::insert(vec, itpos, source.begin(), source.end())};
+      expect(res == small_vectors::vector_outcome_e::out_of_storage)
+        << "at end " << at_end << ", result " << static_cast<int>(res);
+      expect(vec.size() == 100u) << "at end " << at_end << ", size " << unsigned(vec.size());
+      expect(vec.front() == 0 and vec.back() == 99) << "at end " << at_end << ", elements changed";
+      }
+  };
+};
