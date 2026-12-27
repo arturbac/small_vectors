@@ -536,8 +536,9 @@ inline constexpr vector_outcome_e split_by_half(
 ) noexcept(std::is_nothrow_move_constructible_v<V>)
   {
   using size_type = typename static_vector<V, N1>::size_type;
-  auto half = static_cast<size_type>(size(vec1) >> 1);
-  if(free_space(vec2) >= half)
+  // the unchecked version moves the upper half, rounded up for an odd size
+  auto const move_count{static_cast<size_type>(size(vec1) - (size(vec1) >> 1))};
+  if(free_space(vec2) >= move_count)
     {
     split_by_half<vector_tune_e::unchecked>(vec1, vec2);
     return vector_outcome_e::no_error;

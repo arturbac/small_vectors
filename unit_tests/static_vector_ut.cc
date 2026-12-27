@@ -774,3 +774,41 @@ static boost::ut::suite static_vector_insert_count = []
       }
   };
 };
+
+// regression: with an odd size the check counted the lower half and the split moved the upper half
+static boost::ut::suite static_vector_split_by_half_odd = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::static_vector<int, 8>;
+
+  auto make_vector{
+    [](int count) -> vector_type
+    {
+      vector_type vec;
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      return vec;
+    }
+  };
+
+  "split_by_half_odd_no_space"_test = [&make_vector]
+  {
+    vector_type vec1{make_vector(7)};
+    vector_type vec2{make_vector(5)};
+    auto const res{small_vectors::split_by_half(vec1, vec2)};
+    expect(res == small_vectors::vector_outcome_e::out_of_storage) << "result " << static_cast<int>(res);
+    expect(vec1.size() == 7u) << "vec1 size " << unsigned(vec1.size());
+    expect(vec2.size() == 5u) << "vec2 size " << unsigned(vec2.size());
+  };
+
+  "split_by_half_odd_space"_test = [&make_vector]
+  {
+    vector_type vec1{make_vector(7)};
+    vector_type vec2{make_vector(4)};
+    auto const res{small_vectors::split_by_half(vec1, vec2)};
+    expect(res == small_vectors::vector_outcome_e::no_error) << "result " << static_cast<int>(res);
+    expect(vec1.size() == 3u) << "vec1 size " << unsigned(vec1.size());
+    expect(vec2.size() == 8u) << "vec2 size " << unsigned(vec2.size());
+    expect(vec2.back() == 6) << "vec2 back " << vec2.back();
+  };
+};
