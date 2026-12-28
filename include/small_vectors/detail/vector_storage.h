@@ -815,7 +815,12 @@ struct small_vector_storage
     if(capacity() < my_size)
       {
       if(active_ == dynamic)
+        {
         detail::sv_deallocate(dynamic_storage());
+        // the buffer is empty and valid until the new space is taken, a throw below leaves no freed pointer
+        data_ = {};
+        active_ = buffered;
+        }
 
       // design decision dont overallocate
       // size_type new_capacity{ detail::growth(my_size, size_type(0u) ) };

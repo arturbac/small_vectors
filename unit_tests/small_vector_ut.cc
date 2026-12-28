@@ -12,6 +12,8 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <stdexcept>
+#include <type_traits>
 
 namespace small_vectors
   {
@@ -2568,4 +2570,63 @@ static boost::ut::suite small_vector_no_buffer_self_assignment = []
     expect(vec.size() <= vec.capacity()) << "size " << vec.size();
     expect(std::ranges::equal(vec, make_vector(10))) << "size " << vec.size();
   };
+};
+
+// regression: copy assignment released the dynamic buffer and kept the freed pointer when the copy threw
+namespace
+  {
+struct copy_throws_at_count
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  int value{};
+
+  // no default constructor: std::is_nothrow_constructible_v stays false, the defect of uninitialized_copy_n
+  // (noexcept from the default constructor, issue uninitialized-copy-noexcept) does not hide this one
+
+  explicit copy_throws_at_count(int v) noexcept : value{v} {}
+
+  copy_throws_at_count(copy_throws_at_count const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"copy_throws_at_count"};
+    --copies_left;
+    }
+
+  auto operator=(copy_throws_at_count const & rh) noexcept -> copy_throws_at_count & = default;
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_assign_copy_throw = []
+{
+  using namespace boost::ut;
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               auto make_vector{
+                 [](std::size_t count) -> vector_type
+                 {
+                   copy_throws_at_count::copies_left = 1'000'000;
+                   vector_type vec;
+                   for(std::size_t index{}; index != count; ++index)
+                     vec.emplace_back(static_cast<int>(index));
+                   return vec;
+                 }
+               };
+                 {
+                 vector_type vec{make_vector(vector_type::buffered_capacity() + 2u)};
+                 vector_type const source{make_vector(vec.capacity() + 5u)};
+                 copy_throws_at_count::copies_left = 3;
+                 expect(throws<std::runtime_error>([&vec, &source] { vec = source; }))
+                   << "buffered capacity " << vector_type::buffered_capacity();
+                 expect(vec.empty()) << "size " << vec.size();
+                 // vec is destroyed here, with a freed pointer the second release is reported by AddressSanitizer
+                 }
+             }};
+
+  "assign_copy_throw_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<copy_throws_at_count, uint32_t, 4u>>{}); };
+
+  "assign_copy_throw_no_buffer"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<copy_throws_at_count, uint32_t, 0u>>{}); };
 };
