@@ -219,6 +219,8 @@ struct static_vector_storage
       if(old_size != 0u)
         destroy_range(data(), size_type{0}, old_size);
       }
+    // the size follows the living elements before the relocation, which may throw for a throwing copy
+    size_ = 0u;
 
     if constexpr(use_nothrow)
       uninitialized_relocate_n(rh.data(), rh.size_, data());
@@ -707,6 +709,8 @@ struct small_vector_storage
       if(old_size != 0u)
         destroy_range(data(), size_type{0}, old_size);
       }
+    // the size follows the living elements before the relocation, which may throw for a throwing copy
+    size_ = 0u;
     // design decision if right is buffered then free space and left become buffered
     // on the other hand left may stay dynamic but elements will be copied too so there is no reason to hold memory
     if(active_ == dynamic)

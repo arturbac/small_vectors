@@ -986,18 +986,35 @@ static boost::ut::suite vectors_assignment_noexcept = []
     std::declval<int_small &>().assign(std::declval<small_vectors::small_vector<int, uint32_t, 8u> const &>())
   ));
 
-  "static_vector_move_assignment_throw"_test = []
+  // regression: the elements of the target were destroyed and its size was set only after the relocation, so after a
+  // throw the destructor destroyed them again; the exact number of living objects shows a double destruction
+  auto const move_assignment_throw = []<typename vector_type>(int target_size)
   {
-    element_type::constructions_left = 1'000'000;
-    static_type source;
-    for(int index{}; index != 8; ++index)
-      source.emplace_back(index);
-    static_type target;
-    target.emplace_back(-1);
-    int const alive_before{element_type::alive};
+    int const alive_at_start{element_type::alive};
+      {
+      element_type::constructions_left = 1'000'000;
+      vector_type source;
+      for(int index{}; index != 8; ++index)
+        source.emplace_back(index);
+      vector_type target;
+      for(int index{}; index != target_size; ++index)
+        target.emplace_back(-index);
 
-    element_type::constructions_left = 3;
-    expect(throws<std::runtime_error>([&source, &target] { target = std::move(source); })) << "move assignment";
-    expect(element_type::alive <= alive_before) << "move assignment, alive " << element_type::alive;
+      element_type::constructions_left = 3;
+      expect(throws<std::runtime_error>([&source, &target] { target = std::move(source); })) << "move assignment";
+      expect(target.empty()) << "target size after a throw " << static_cast<std::size_t>(target.size());
+      expect(source.size() == 8u) << "source size after a throw " << static_cast<std::size_t>(source.size());
+      expect(element_type::alive == alive_at_start + 8) << "alive after a throw " << element_type::alive;
+      }
+    expect(element_type::alive == alive_at_start) << "alive after destruction " << element_type::alive;
   };
+
+  "static_vector_move_assignment_throw"_test
+    = [&move_assignment_throw] { move_assignment_throw.template operator()<static_type>(1); };
+
+  "small_vector_buffered_move_assignment_throw"_test
+    = [&move_assignment_throw] { move_assignment_throw.template operator()<small_type>(1); };
+
+  "small_vector_dynamic_move_assignment_throw"_test
+    = [&move_assignment_throw] { move_assignment_throw.template operator()<small_type>(20); };
 };
