@@ -981,11 +981,11 @@ struct small_vector_storage<V, S, 0u>
     // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
     if(std::addressof(rh) == this) [[unlikely]]
       return;
-    size_type const old_size = size_;
-    if(old_size != 0u)
+    // the storage is released by its pointer as in destroy(), an empty vector after clear() still holds it
+    if(data() != nullptr)
       {
       if constexpr(not std::is_trivially_destructible_v<value_type>)
-        destroy_range(data(), size_type{0}, old_size);
+        destroy_range(data(), size_type{0}, size_);
 
       // design decision if right is buffered then free space and left become buffered
       // on the other hand left may stay dynamic but elements will be copied too so there is no reason to hold memory

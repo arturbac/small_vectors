@@ -2811,3 +2811,44 @@ static boost::ut::suite small_vector_swap_mixed = []
       }
   };
 };
+
+// regression: move assignment to an empty small_vector without a buffer kept its allocation only when the old size
+// was not zero, the storage of a vector emptied by clear() was lost; LeakSanitizer reports it at the end of the program
+static boost::ut::suite small_vector_no_buffer_move_assign_empty = []
+{
+  using namespace boost::ut;
+
+  "no_buffer_move_assign_after_clear_trivial"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint32_t, 0u>;
+    vector_type target;
+    target.reserve(8u);
+    target.push_back(1);
+    target.clear();
+    expect(target.empty() and target.capacity() >= 8u) << "capacity " << target.capacity();
+    vector_type source;
+    source.push_back(7);
+    source.push_back(8);
+    target = std::move(source);
+    expect(target.size() == 2u) << "size " << target.size();
+    expect(target.size() == 2u and target[0u] == 7 and target[1u] == 8) << "elements after move assignment";
+  };
+
+  "no_buffer_move_assign_after_clear_counted"_test = []
+  {
+    using vector_type = small_vectors::small_vector<swap_counted, uint32_t, 0u>;
+      {
+      vector_type target;
+      target.reserve(8u);
+      target.emplace_back(1);
+      target.clear();
+      vector_type source;
+      source.emplace_back(7);
+      source.emplace_back(8);
+      target = std::move(source);
+      expect(values_of(target) == std::vector<int>{7, 8}) << "size " << target.size();
+      expect(swap_counted::alive == 2) << "alive " << swap_counted::alive;
+      }
+    expect(swap_counted::alive == 0) << "alive after destruction " << swap_counted::alive;
+  };
+};
