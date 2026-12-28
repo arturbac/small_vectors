@@ -1,4 +1,6 @@
 #include <small_vectors/small_vector.h>
+#include <small_vectors/static_vector.h>
+#include <small_vectors/basic_string.h>
 
 // same gcc can fail building consteval complicated code, ex on ubuntu it reports nonsense while on gentoo there is no
 // problem at all
@@ -14,6 +16,158 @@
 #include <algorithm>
 #include <stdexcept>
 #include <type_traits>
+#include <memory>
+
+// Values of concepts::is_trivially_relocatable: the old clang builtin stays and the marker
+// adl_decl_trivially_relocatable adds the vectors and strings of the library, also in gcc and also vectors without
+// a buffer. A type that holds a vector as a member does not get the marker, so there the old builtin decides.
+namespace relocation_trait
+  {
+#if defined(__has_builtin)
+#if __has_builtin(__is_trivially_relocatable)
+inline constexpr bool old_builtin{true};
+#else
+inline constexpr bool old_builtin{false};
+#endif
+#else
+inline constexpr bool old_builtin{false};
+#endif
+
+using small_vectors::concepts::is_trivially_relocatable;
+
+struct plain
+  {
+  int a;
+  double b;
+  };
+
+// own move constructor, relocatable only for the old clang builtin through trivial_abi
+struct [[clang::trivial_abi]] abi_own_move
+  {
+  int value{};
+
+  abi_own_move() = default;
+
+  abi_own_move(abi_own_move && other) noexcept : value{other.value} {}
+
+  abi_own_move(abi_own_move const &) = delete;
+
+  auto operator=(abi_own_move && other) noexcept -> abi_own_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(abi_own_move const &) -> abi_own_move & = delete;
+
+  ~abi_own_move() {}
+  };
+
+// move constructor that may throw, relocatable only for the old clang builtin through trivial_abi
+struct [[clang::trivial_abi]] abi_throwing_move
+  {
+  int value{};
+
+  abi_throwing_move() = default;
+
+  abi_throwing_move(abi_throwing_move && other) : value{other.value} {}
+
+  abi_throwing_move(abi_throwing_move const &) = delete;
+
+  auto operator=(abi_throwing_move && other) -> abi_throwing_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(abi_throwing_move const &) -> abi_throwing_move & = delete;
+
+  ~abi_throwing_move() {}
+  };
+
+// type of a user marked as relocatable, its move constructor may throw
+struct marked_throwing_move
+  {
+  int value{};
+
+  marked_throwing_move() = default;
+
+  marked_throwing_move(marked_throwing_move && other) : value{other.value} {}
+
+  marked_throwing_move(marked_throwing_move const &) = delete;
+
+  auto operator=(marked_throwing_move && other) -> marked_throwing_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(marked_throwing_move const &) -> marked_throwing_move & = delete;
+
+  ~marked_throwing_move() {}
+  };
+
+consteval auto adl_decl_trivially_relocatable(marked_throwing_move const *) -> bool { return true; }
+
+struct with_static_vector
+  {
+  small_vectors::static_vector<int, 4> values;
+  int other;
+  };
+
+struct with_small_vector
+  {
+  small_vectors::small_vector<int, uint32_t> values;
+  int other;
+  };
+
+template<typename value_type>
+using static_type = small_vectors::static_vector<value_type, 4>;
+// explicit buffer: the default one is empty for large elements such as std::string
+template<typename value_type>
+using small_type = small_vectors::small_vector<value_type, uint32_t, 4u>;
+template<typename value_type>
+using no_buffer_type = small_vectors::small_vector<value_type, uint32_t, 0u>;
+
+static_assert(is_trivially_relocatable<int>);
+static_assert(is_trivially_relocatable<plain>);
+static_assert(is_trivially_relocatable<abi_own_move> == old_builtin);
+static_assert(is_trivially_relocatable<marked_throwing_move>);
+
+static_assert(is_trivially_relocatable<static_type<int>>);
+static_assert(is_trivially_relocatable<small_type<int>>);
+static_assert(is_trivially_relocatable<no_buffer_type<int>>);
+static_assert(is_trivially_relocatable<static_type<static_type<int>>>);
+static_assert(is_trivially_relocatable<small_type<marked_throwing_move>>);
+static_assert(is_trivially_relocatable<small_type<abi_own_move>> == old_builtin);
+static_assert(is_trivially_relocatable<no_buffer_type<std::string>>);
+static_assert(is_trivially_relocatable<small_vectors::string>);
+static_assert(is_trivially_relocatable<small_vectors::static_string<8>>);
+
+static_assert(not is_trivially_relocatable<std::string>);
+static_assert(not is_trivially_relocatable<std::vector<int>>);
+static_assert(not is_trivially_relocatable<std::unique_ptr<int>>);
+static_assert(not is_trivially_relocatable<static_type<std::string>>);
+static_assert(not is_trivially_relocatable<small_type<std::string>>);
+
+static_assert(is_trivially_relocatable<with_static_vector> == old_builtin);
+static_assert(is_trivially_relocatable<with_small_vector> == old_builtin);
+
+// the move constructor takes the relocation into account, as the move assignment does
+static_assert(std::is_nothrow_move_constructible_v<static_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<small_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<no_buffer_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<static_type<abi_throwing_move>> == old_builtin);
+static_assert(std::is_nothrow_move_constructible_v<small_type<abi_throwing_move>> == old_builtin);
+static_assert(
+  std::is_nothrow_move_constructible_v<static_type<abi_throwing_move>>
+  == std::is_nothrow_move_assignable_v<static_type<abi_throwing_move>>
+);
+static_assert(
+  std::is_nothrow_move_constructible_v<small_type<abi_throwing_move>>
+  == std::is_nothrow_move_assignable_v<small_type<abi_throwing_move>>
+);
+  }  // namespace relocation_trait
 
 namespace small_vectors
   {
@@ -436,10 +590,7 @@ int main()
     result |= run_constexpr_test_dual<consteval_test_type_list_2, constexpr_size_type_traits_list>(fn_size);
     result |= run_constexpr_test_dual<consteval_test_type_list_2, constexpr_size_type_traits_list>(fn_0);
   };
-  static_assert(
-    concepts::is_trivially_relocatable<small_vector<int64_t, uint32_t, 10u>>
-    == __has_builtin(__is_trivially_relocatable)
-  );
+  static_assert(concepts::is_trivially_relocatable<small_vector<int64_t, uint32_t, 10u>>);
   static_assert(
     concepts::is_trivially_relocatable<small_vector<non_trivial, uint32_t, 10u>>
     == __has_builtin(__is_trivially_relocatable)

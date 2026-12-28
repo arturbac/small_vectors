@@ -98,7 +98,9 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector(static_vector && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  constexpr static_vector(static_vector && rh) noexcept(
+    noexcept(std::declval<storage_type &>().construct_move(std::declval<storage_type &&>()))
+  )
     requires(std::move_constructible<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
@@ -313,6 +315,11 @@ consteval bool adl_decl_trivially_destructible_after_move(static_vector<V, N> co
   {
   return true;
   }
+
+// the elements stay in the object without a pointer into it, so the vector relocates by memory when they do
+template<concepts::vector_constraints V, uint64_t N>
+consteval bool adl_decl_trivially_relocatable(static_vector<V, N> const *)
+  { return concepts::is_trivially_relocatable<V>; }
 
 namespace concepts
   {

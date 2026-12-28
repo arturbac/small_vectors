@@ -84,8 +84,6 @@ if(CMAKE_CXX_COMPILER_ID
            -Wno-weak-vtables
            -fconstexpr-backtrace-limit=0
            -Wno-misleading-indentation
-           # __is_trivially_relocatable: the new builtin has other rules, it would change the containers
-           -Wno-deprecated-builtins
            # a copy that is not elided in a constexpr function of the tests
            -Wno-nrvo)
 endif()

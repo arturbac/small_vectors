@@ -668,6 +668,11 @@ consteval bool adl_decl_trivially_destructible_after_move(basic_string_t<V, N, T
   return true;
   }
 
+// the storage is the one of the vectors, so the string relocates by memory when its characters do
+template<typename V, uint64_t N, typename T>
+consteval bool adl_decl_trivially_relocatable(basic_string_t<V, N, T> const *)
+  { return concepts::is_trivially_relocatable<V>; }
+
 namespace concepts
   {
   ///\brief constraint requiring type to be a basic_string_type or const basic_string_type

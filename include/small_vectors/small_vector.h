@@ -129,7 +129,9 @@ small_vector : public conditional_trivial_reloc_base<V>
     detail::handle_error(res);
     }
 
-  constexpr small_vector(small_vector && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  constexpr small_vector(small_vector && rh) noexcept(
+    noexcept(std::declval<storage_type &>().construct_move(std::declval<storage_type &&>()))
+  )
     {
     storage_.construct_move(std::move(rh.storage_));
     }
@@ -385,6 +387,11 @@ consteval bool adl_decl_trivially_destructible_after_move(small_vector<V, S, N> 
   {
   return true;
   }
+
+// without a buffer only the pointer to the storage moves; with a buffer the elements relocate by memory or not
+template<typename V, std::unsigned_integral S, uint64_t N>
+consteval bool adl_decl_trivially_relocatable(small_vector<V, S, N> const *)
+  { return N == 0u or concepts::is_trivially_relocatable<V>; }
 
 template<typename V, std::unsigned_integral S, uint64_t N>
 small_vector(small_vector<V, S, N> &&) -> small_vector<V, S, N>;

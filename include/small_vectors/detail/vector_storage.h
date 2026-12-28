@@ -187,8 +187,10 @@ struct static_vector_storage
   inline constexpr auto context() noexcept [[clang::lifetimebound]] -> storage_context_type
     { return storage_context_type{data_.data(), buffered_capacity}; }
 
-  inline constexpr void
-    construct_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  // a relocation by memory does not call the move constructor, so it does not throw, as in assign_move
+  inline constexpr void construct_move(
+    static_vector_storage && rh
+  ) noexcept(concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>)
     requires std::move_constructible<value_type>
     {
     constexpr bool use_nothrow
@@ -670,8 +672,10 @@ struct small_vector_storage
 
   inline constexpr small_vector_storage() noexcept : active_{buffered}, size_{} {}
 
-  inline constexpr void
-    construct_move(small_vector_storage && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  // a relocation by memory does not call the move constructor, so it does not throw, as in assign_move
+  inline constexpr void construct_move(
+    small_vector_storage && rh
+  ) noexcept(concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>)
     requires std::move_constructible<value_type>
     {
     constexpr bool use_nothrow
