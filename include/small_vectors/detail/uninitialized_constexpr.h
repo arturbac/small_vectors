@@ -386,8 +386,11 @@ inline constexpr void uninitialized_move(
 ) noexcept(std::is_nothrow_move_constructible_v<iterator_value_type_t<InputIterator>>)
   {
   if(std::is_constant_evaluated())
-    for(; first != last; ++first, (void)++result)
-      std::construct_at(std::addressof(result), std::move(*first));
+    {
+    small_vectors_clang_unsafe_buffer_usage_begin  //
+      for(; first != last; ++first, (void)++result) std::construct_at(std::addressof(*result), std::move(*first));
+    small_vectors_clang_unsafe_buffer_usage_end  //
+    }
   else
     uninitialized_move_impl(first, last, result);
   }
