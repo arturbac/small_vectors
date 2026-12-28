@@ -2697,3 +2697,117 @@ static boost::ut::suite small_vector_copy_noexcept = []
   "copy_noexcept_dynamic"_test
     = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
 };
+
+// regression: swap of a buffered vector with a dynamic one copied the elements without destroying the originals,
+// and a throwing copy lost the dynamic storage and left the old size at an empty buffer
+namespace
+  {
+struct swap_counted
+  {
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  explicit swap_counted(int v) noexcept : value{v} { ++alive; }
+
+  swap_counted(swap_counted const & rh) noexcept : value{rh.value} { ++alive; }
+
+  swap_counted(swap_counted && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(swap_counted const & rh) noexcept -> swap_counted & = default;
+  auto operator=(swap_counted && rh) noexcept -> swap_counted & = default;
+
+  ~swap_counted() { --alive; }
+  };
+
+template<typename vector_type>
+auto values_of(vector_type const & vec) -> std::vector<int>
+  {
+  std::vector<int> result;
+  for(auto const & element: vec)
+    result.emplace_back(element.value);
+  return result;
+  }
+
+template<typename vector_type>
+auto make_swap_vector(int first, int count) -> vector_type
+  {
+  vector_type vec;
+  for(int index{}; index != count; ++index)
+    {
+    vec.emplace_back();
+    vec.back().value = first + index;
+    }
+  return vec;
+  }
+  }  // namespace
+
+static boost::ut::suite small_vector_swap_mixed = []
+{
+  using namespace boost::ut;
+
+  "swap_mixed_destroys_originals"_test = []
+  {
+    using vector_type = small_vectors::small_vector<swap_counted, uint32_t, 4u>;
+    std::vector<int> const small_values{0, 1, 2};
+    std::vector<int> const large_values{100, 101, 102, 103, 104, 105};
+      {
+      vector_type buffered;
+      for(int const value: small_values)
+        buffered.emplace_back(value);
+      vector_type dynamic;
+      for(int const value: large_values)
+        dynamic.emplace_back(value);
+      int const alive_before{swap_counted::alive};
+      expect(alive_before == 9) << "alive before " << alive_before;
+
+      // left buffered, right dynamic
+      buffered.swap(dynamic);
+      expect(swap_counted::alive == alive_before) << "buffered.swap(dynamic), alive " << swap_counted::alive;
+      expect(values_of(buffered) == large_values) << "buffered.swap(dynamic), size of left " << buffered.size();
+      expect(values_of(dynamic) == small_values) << "buffered.swap(dynamic), size of right " << dynamic.size();
+
+      // left dynamic, right buffered
+      buffered.swap(dynamic);
+      expect(swap_counted::alive == alive_before) << "swap back, alive " << swap_counted::alive;
+      expect(values_of(buffered) == small_values) << "swap back, size of left " << buffered.size();
+      expect(values_of(dynamic) == large_values) << "swap back, size of right " << dynamic.size();
+      }
+    expect(swap_counted::alive == 0) << "alive after destruction " << swap_counted::alive;
+  };
+
+  "swap_mixed_throwing_copy"_test = []
+  {
+    using element_type = nothrow_default_throwing_copy;
+    using vector_type = small_vectors::small_vector<element_type, uint32_t, 4u>;
+    static_assert(not std::is_nothrow_move_constructible_v<element_type>);
+    std::vector<int> const small_values{0, 1, 2};
+    std::vector<int> const large_values{100, 101, 102, 103, 104, 105};
+
+    for(bool const buffered_on_left: {true, false})
+      {
+      element_type::copies_left = 1'000'000;
+      vector_type buffered{make_swap_vector<vector_type>(0, 3)};
+      vector_type dynamic{make_swap_vector<vector_type>(100, 6)};
+      int const alive_before{element_type::alive};
+
+      // the second copy of the relocation throws
+      element_type::copies_left = 1;
+      if(buffered_on_left)
+        expect(throws<std::runtime_error>([&buffered, &dynamic] { buffered.swap(dynamic); }))
+          << "buffered.swap(dynamic) does not throw";
+      else
+        expect(throws<std::runtime_error>([&buffered, &dynamic] { dynamic.swap(buffered); }))
+          << "dynamic.swap(buffered) does not throw";
+      element_type::copies_left = 1'000'000;
+
+      expect(element_type::alive == alive_before)
+        << "buffered on left " << buffered_on_left << ", alive " << element_type::alive << ", before " << alive_before;
+      expect(values_of(buffered) == small_values)
+        << "buffered on left " << buffered_on_left << ", size of buffered " << buffered.size();
+      expect(values_of(dynamic) == large_values)
+        << "buffered on left " << buffered_on_left << ", size of dynamic " << dynamic.size();
+      // a lost dynamic storage is reported by LeakSanitizer at the end of the program
+      }
+  };
+};

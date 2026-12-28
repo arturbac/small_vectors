@@ -744,39 +744,51 @@ struct small_vector_storage
   ) noexcept(std::is_nothrow_move_constructible_v<value_type> and std::is_nothrow_swappable_v<value_type>)
     requires std::copyable<value_type>
     {
+    constexpr bool use_nothrow
+      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
     int32_t const swap_case = ((active_ == dynamic) << 1) | (rh.active_ == dynamic);
     switch(swap_case)
       {
       case 0:  // both static
           {
           uninitialized_uneven_range_swap(data_.buffered.data(), size_, rh.data_.buffered.data(), rh.size_);
+          std::swap(size_, rh.size_);
           break;
           }
       case 1:  // left static right dynamic
           {
-          auto dyn = rh.data_.dynamic;
-          rh.data_ = {};
-          rh.active_ = buffered;
-          uninitialized_copy_n(data_.buffered.data(), size_, rh.data_.buffered.data());
-          data_ = dyn;
+          // the right side becomes empty buffered, a throw of the relocation gives it back its dynamic storage and
+          // size, the left side keeps its elements as a copy destroys the sources only after all copies succeeded
+          size_type const rh_size{rh.size_};
+          typename noexcept_if<use_nothrow>::cond_except_holder_revert rh_storage{
+            rh, rh_size, rh.switch_static_priv_()
+          };
+          uninitialized_relocate_if_noexcept_n(data_.buffered.data(), size_, rh.data_.buffered.data());
+          rh.size_ = size_;
+          data_ = rh_storage.release();
           active_ = dynamic;
+          size_ = rh_size;
           break;
           }
       case 2:  // left dynamic right static
           {
-          auto dyn = data_.dynamic;
-          data_ = {};
-          active_ = buffered;
-          uninitialized_copy_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
-          rh.data_ = dyn;
+          // mirror of case 1
+          size_type const my_size{size_};
+          typename noexcept_if<use_nothrow>::cond_except_holder_revert my_storage{
+            *this, my_size, switch_static_priv_()
+          };
+          uninitialized_relocate_if_noexcept_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
+          size_ = rh.size_;
+          rh.data_ = my_storage.release();
           rh.active_ = dynamic;
+          rh.size_ = my_size;
           break;
           }
       case 3:  // both dynamic
         std::swap(data_.dynamic, rh.data_.dynamic);
+        std::swap(size_, rh.size_);
         break;
       }
-    std::swap(size_, rh.size_);
     }
 
   template<uint64_t M>
