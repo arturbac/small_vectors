@@ -134,7 +134,9 @@ small_vector : public conditional_trivial_reloc_base<V>
     storage_.construct_move(std::move(rh.storage_));
     }
 
-  constexpr auto operator=(small_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>) -> small_vector &
+  constexpr auto operator=(small_vector && rh) noexcept(
+    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
+  ) -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
@@ -159,8 +161,9 @@ small_vector : public conditional_trivial_reloc_base<V>
     return *this;
     }
 
-  constexpr auto assign(small_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
-    [[clang::lifetimebound]] -> small_vector &
+  constexpr auto assign(small_vector && rh) noexcept(
+    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
+  ) [[clang::lifetimebound]] -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
@@ -168,9 +171,7 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   ///\warning copy assignment may throw always, for dynamic as there is no other way to signalize allocation error
   template<uint64_t M>
-  constexpr auto
-    assign(small_vector<value_type, size_type, M> const & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
-      [[clang::lifetimebound]] -> small_vector &
+  constexpr auto assign(small_vector<value_type, size_type, M> const & rh) [[clang::lifetimebound]] -> small_vector &
     {
     storage_.assign_copy(rh.storage_);
     return *this;
@@ -373,7 +374,9 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr auto shrink_to_fit() -> vector_outcome_e { return detail::shrink_to_fit(*this); }
 
-  inline constexpr void swap(small_vector & b) noexcept { storage_.swap(b.storage_); }
+  inline constexpr void
+    swap(small_vector & b) noexcept(noexcept(std::declval<storage_type &>().swap(std::declval<storage_type &>())))
+    { storage_.swap(b.storage_); }
   };
 
 // always relocatable after move

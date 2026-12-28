@@ -201,14 +201,17 @@ struct static_vector_storage
     size_ = std::exchange(rh.size_, 0);
     }
 
-  inline constexpr void assign_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  inline constexpr void assign_move(static_vector_storage && rh) noexcept(
+    concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>
+    or std::is_nothrow_copy_constructible_v<value_type>
+  )
     requires std::movable<value_type>
     {
     // self move assignment keeps the elements, otherwise they would be destroyed and then relocated
     if(std::addressof(rh) == this) [[unlikely]]
       return;
     constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
+      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
 
     if constexpr(not std::is_trivially_destructible_v<value_type>)
       {
@@ -250,7 +253,9 @@ struct static_vector_storage
     size_ = my_size;
     }
 
-  constexpr void swap(static_vector_storage & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
+  constexpr void swap(
+    static_vector_storage & rh
+  ) noexcept(std::is_nothrow_move_constructible_v<value_type> and std::is_nothrow_swappable_v<value_type>)
     requires std::copyable<value_type>
     {
     uninitialized_uneven_range_swap(data(), size_, rh.data(), rh.size_);
@@ -684,14 +689,17 @@ struct small_vector_storage
     active_ = std::exchange(rh.active_, buffered);
     }
 
-  constexpr void assign_move(small_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  constexpr void assign_move(small_vector_storage && rh) noexcept(
+    concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>
+    or std::is_nothrow_copy_constructible_v<value_type>
+  )
     requires std::movable<value_type>
     {
     // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
     if(std::addressof(rh) == this) [[unlikely]]
       return;
     constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
+      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
 
     if constexpr(not std::is_trivially_destructible_v<value_type>)
       {
@@ -727,7 +735,9 @@ struct small_vector_storage
     size_ = std::exchange(rh.size_, 0);
     }
 
-  constexpr void swap(small_vector_storage & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
+  constexpr void swap(
+    small_vector_storage & rh
+  ) noexcept(std::is_nothrow_move_constructible_v<value_type> and std::is_nothrow_swappable_v<value_type>)
     requires std::copyable<value_type>
     {
     int32_t const swap_case = ((active_ == dynamic) << 1) | (rh.active_ == dynamic);

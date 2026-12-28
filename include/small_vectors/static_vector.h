@@ -54,7 +54,9 @@ static_vector : public conditional_trivial_reloc_base<V>
 
   static constexpr bool support_reallocation() noexcept { return false; }
 
-  detail::static_vector_storage<value_type, capacity_> storage_;
+  using storage_type = detail::static_vector_storage<value_type, capacity_>;
+
+  storage_type storage_;
 
   [[nodiscard]]
   static inline constexpr auto capacity() noexcept -> size_type
@@ -133,14 +135,17 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector & operator=(static_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  constexpr static_vector & operator=(static_vector && rh) noexcept(
+    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
+  )
     requires(std::movable<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
     }
 
-  constexpr static_vector & operator=(static_vector const & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
+  constexpr static_vector &
+    operator=(static_vector const & rh) noexcept(std::is_nothrow_copy_constructible_v<value_type>)
     requires(std::copyable<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.assign_copy(rh.storage_);
@@ -297,7 +302,9 @@ static_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { storage_.size_ = pos_ix; }
 
-  inline constexpr void swap(static_vector & b) noexcept { storage_.swap(b.storage_); }
+  inline constexpr void
+    swap(static_vector & b) noexcept(noexcept(std::declval<storage_type &>().swap(std::declval<storage_type &>())))
+    { storage_.swap(b.storage_); }
   };
 
 // always relocatable after move

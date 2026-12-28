@@ -11,6 +11,8 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <stdexcept>
+#include <type_traits>
 #include <iostream>
 
 //____________________________________________________________________________//
@@ -876,5 +878,126 @@ static boost::ut::suite static_vector_push_back_full = []
     vector_type free{make_full()};
     expect(throws<std::bad_alloc>([&free] { small_vectors::push_back(free, 9); })) << "free push_back";
     expect(std::ranges::equal(free, expected_elements)) << "free push_back changed the vector";
+  };
+};
+
+// regression: copy of elements was noexcept by the default constructor, a throwing copy ended the program
+namespace
+  {
+struct nothrow_default_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_default_throwing_copy() noexcept { ++alive; }
+
+  nothrow_default_throwing_copy(nothrow_default_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_default_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  auto operator=(nothrow_default_throwing_copy const & rh) noexcept -> nothrow_default_throwing_copy & = default;
+
+  ~nothrow_default_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite static_vector_copy_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_default_throwing_copy;
+  using vector_type = small_vectors::static_vector<element_type, 16>;
+  static_assert(not std::is_nothrow_copy_constructible_v<vector_type>);
+
+  "static_vector_copy_noexcept"_test = []
+  {
+    element_type::copies_left = 1'000'000;
+    vector_type source;
+    for(int index{}; index != 8; ++index)
+      source.emplace_back();
+    int const alive_before{element_type::alive};
+
+    element_type::copies_left = 3;
+    expect(throws<std::runtime_error>([&source] { vector_type const copy{source}; })) << "copy constructor";
+    expect(element_type::alive == alive_before) << "copy constructor, alive " << element_type::alive;
+
+    element_type::copies_left = 1'000'000;
+    vector_type target;
+    target.emplace_back();
+    element_type::copies_left = 3;
+    expect(throws<std::runtime_error>([&source, &target] { target = source; })) << "copy assignment";
+    expect(element_type::alive <= alive_before + 1) << "copy assignment, alive " << element_type::alive;
+  };
+};
+
+// regression: move assignment and swap were noexcept by the assignment of the element, a throwing move ended the
+// program
+namespace
+  {
+struct nothrow_assign_throwing_move
+  {
+  // number of constructions from another object that succeed before the next one throws, set by the test
+  static inline int constructions_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  explicit nothrow_assign_throwing_move(int v) noexcept : value{v} { ++alive; }
+
+  nothrow_assign_throwing_move(nothrow_assign_throwing_move const & rh) : value{rh.value} { count(); }
+
+  auto operator=(nothrow_assign_throwing_move const & rh) noexcept -> nothrow_assign_throwing_move & = default;
+
+  ~nothrow_assign_throwing_move() { --alive; }
+
+private:
+  static void count()
+    {
+    if(constructions_left == 0)
+      throw std::runtime_error{"nothrow_assign_throwing_move"};
+    --constructions_left;
+    ++alive;
+    }
+  };
+  }  // namespace
+
+static boost::ut::suite vectors_assignment_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_assign_throwing_move;
+  using static_type = small_vectors::static_vector<element_type, 16>;
+  using small_type = small_vectors::small_vector<element_type, uint32_t, 16u>;
+  static_assert(not small_vectors::concepts::is_trivially_relocatable<element_type>);
+  static_assert(not std::is_nothrow_move_assignable_v<static_type>);
+  static_assert(not std::is_nothrow_copy_assignable_v<static_type>);
+  static_assert(not std::is_nothrow_move_assignable_v<small_type>);
+  static_assert(not noexcept(std::declval<small_type &>().assign(std::declval<small_type &&>())));
+  static_assert(not noexcept(std::declval<static_type &>().swap(std::declval<static_type &>())));
+  static_assert(not noexcept(std::declval<small_type &>().swap(std::declval<small_type &>())));
+  // copy assignment from another buffer size may allocate, also for an element with noexcept copy
+  using int_small = small_vectors::small_vector<int, uint32_t, 4u>;
+  static_assert(not noexcept(
+    std::declval<int_small &>().assign(std::declval<small_vectors::small_vector<int, uint32_t, 8u> const &>())
+  ));
+
+  "static_vector_move_assignment_throw"_test = []
+  {
+    element_type::constructions_left = 1'000'000;
+    static_type source;
+    for(int index{}; index != 8; ++index)
+      source.emplace_back(index);
+    static_type target;
+    target.emplace_back(-1);
+    int const alive_before{element_type::alive};
+
+    element_type::constructions_left = 3;
+    expect(throws<std::runtime_error>([&source, &target] { target = std::move(source); })) << "move assignment";
+    expect(element_type::alive <= alive_before) << "move assignment, alive " << element_type::alive;
   };
 };
