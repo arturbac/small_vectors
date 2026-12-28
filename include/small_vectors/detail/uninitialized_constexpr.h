@@ -253,7 +253,7 @@ inline auto uninitialized_copy_n_impl(InputIterator first, Size count, ForwardIt
     contiguous_iterator_with_trivialy_copy_constructible<InputIterator>
     && contiguous_iterator_with_trivialy_copy_constructible<ForwardIterator>
   ));
-  constexpr bool use_nothrow = std::is_nothrow_constructible_v<iterator_value_type_t<InputIterator>>;
+  constexpr bool use_nothrow = std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};
   small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -279,7 +279,7 @@ inline auto uninitialized_copy_impl(InputIterator first, InputIterator last, For
     contiguous_iterator_with_trivialy_copy_constructible<InputIterator>
     && contiguous_iterator_with_trivialy_copy_constructible<ForwardIterator>
   ));
-  constexpr bool use_nothrow = std::is_nothrow_constructible_v<iterator_value_type_t<InputIterator>>;
+  constexpr bool use_nothrow = std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};
   small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -292,7 +292,7 @@ inline auto uninitialized_copy_impl(InputIterator first, InputIterator last, For
 template<concepts::input_iterator InputIterator, concepts::forward_iterator ForwardIterator>
 inline constexpr auto uninitialized_copy(
   InputIterator first, InputIterator last, ForwardIterator result
-) noexcept(std::is_nothrow_constructible_v<iterator_value_type_t<InputIterator>>) -> ForwardIterator
+) noexcept(std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>) -> ForwardIterator
   {
   if(std::is_constant_evaluated())
     {
@@ -308,7 +308,7 @@ inline constexpr auto uninitialized_copy(
 template<concepts::input_iterator InputIterator, std::integral Size, concepts::forward_iterator ForwardIterator>
 inline constexpr void uninitialized_copy_n(
   InputIterator first, Size count, ForwardIterator result
-) noexcept(std::is_nothrow_constructible_v<iterator_value_type_t<InputIterator>>)
+) noexcept(std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>)
   {
   if(std::is_constant_evaluated())
     {
@@ -343,7 +343,7 @@ inline auto uninitialized_move_impl(InputIterator first, InputIterator last, For
     contiguous_iterator_with_trivialy_move_constructible<InputIterator>
     && contiguous_iterator_with_trivialy_move_constructible<ForwardIterator>
   ));
-  constexpr bool use_nothrow = std::is_nothrow_constructible_v<iterator_value_type_t<InputIterator>>;
+  constexpr bool use_nothrow = std::is_nothrow_move_constructible_v<iterator_value_type_t<InputIterator>>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};
   small_vectors_clang_unsafe_buffer_usage_begin  //

@@ -2630,3 +2630,70 @@ static boost::ut::suite small_vector_assign_copy_throw = []
   "assign_copy_throw_no_buffer"_test
     = [&check] { check(std::type_identity<small_vectors::small_vector<copy_throws_at_count, uint32_t, 0u>>{}); };
 };
+
+// regression: copy of elements was noexcept by the default constructor, a throwing copy ended the program
+namespace
+  {
+struct nothrow_default_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_default_throwing_copy() noexcept { ++alive; }
+
+  nothrow_default_throwing_copy(nothrow_default_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_default_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  auto operator=(nothrow_default_throwing_copy const & rh) noexcept -> nothrow_default_throwing_copy & = default;
+
+  ~nothrow_default_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_copy_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_default_throwing_copy;
+  static_assert(std::is_nothrow_default_constructible_v<element_type>);
+  static_assert(not std::is_nothrow_copy_constructible_v<element_type>);
+  static_assert(not noexcept(small_vectors::detail::uninitialized_copy_n(
+    std::declval<element_type const *>(), 1u, std::declval<element_type *>()
+  )));
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               element_type::copies_left = 1'000'000;
+               vector_type source;
+               for(int index{}; index != 8; ++index)
+                 source.emplace_back();
+               int const alive_before{element_type::alive};
+
+               element_type::copies_left = 3;
+               expect(throws<std::runtime_error>([&source] { vector_type const copy{source}; }))
+                 << "copy constructor, buffered capacity " << vector_type::buffered_capacity();
+               expect(element_type::alive == alive_before) << "copy constructor, alive " << element_type::alive;
+
+               element_type::copies_left = 1'000'000;
+               vector_type target;
+               target.emplace_back();
+               int const alive_target{element_type::alive};
+               element_type::copies_left = 3;
+               expect(throws<std::runtime_error>([&source, &target] { target = source; }))
+                 << "copy assignment, buffered capacity " << vector_type::buffered_capacity();
+               expect(element_type::alive <= alive_target) << "copy assignment, alive " << element_type::alive;
+             }};
+
+  "copy_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "copy_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
