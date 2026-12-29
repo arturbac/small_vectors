@@ -12,7 +12,7 @@ C++23 utilities library
 - **Constant Evaluation**: Static vectors can be fully evaluated at compile time for trivial element types.
 - **Basic String with Dual Storage**: Provides a basic string implementation with both dynamic and static in-class storage options. The static storage variant is address-independent.
 - **Basic Fixed String**: Enables manipulation of constant evaluated string literals.
-- **Expected/Unexpected Implementation**: Offers a C++23 standard `expected/unexpected` implementation with monadic operations. `cxx23::expected` is always this class, never `std::expected`: the same behaviour with every compiler and C++ library, and `[[nodiscard]]` on the class.
+- **Expected/Unexpected**: since v5.0.0 `<small_vectors/utils/expected.h>` is removed; `cxx23::expected` is in the separate library [cxx23_expected](https://github.com/arturbac/cxx23_expected) (header `<cxx23/expected.h>`, target `cxx23_expected::cxx23_expected`). The containers relocate `cxx23::expected` by copying the memory when its value and its error allow it: cxx23_expected declares `adl_decl_trivially_relocatable` for it. The library itself does not depend on cxx23_expected; the unit tests of a standalone build fetch it through CPM, the option `SMALL_VECTORS_FETCH_EXPECTED` (default: `ON` only in a standalone build) turns this off together with the test of the relocation.
 
 ## Minor Utility Features
 - **Meta Packed Struct**: Supports bit-packing data with strong typing. Version 2.3.0 introduced signed type support.
@@ -46,15 +46,6 @@ coll::small_vector<int32_t,size_t,0> vec10;
 like `small_vector::push_back` when the allocation fails. Before this change it dropped the element without any report.
 `emplace_back( vec, args ... )` returns `vector_outcome_e::out_of_storage` instead of throwing.
 
-#### expected/unexpected
-```C++
-using expected_type = expected<value_type,error_type>;
-auto f = [](value_type v) noexcept { return expected_type{ in_place, ++v}; };
-expected_type ex{ in_place, value_type{2} };
-auto res { std::move(ex).and_then(f) };
-constexpr_test( std::same_as<decltype(res), expected_type>);
-constexpr_test( res == value_type{3});
-```
 #### memutil::unaligned
 ```C++
 consteval auto make_version_data(string_view sub_ver, string_view data_ver, uint16_t ver_minor, uint16_t comp_minor)

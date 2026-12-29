@@ -62,6 +62,15 @@ cpmaddpackage(
   master)
 # -Weverything is for the code of this library
 set_target_properties(ut PROPERTIES SYSTEM ON)
+
+if(SMALL_VECTORS_FETCH_EXPECTED)
+  cpmaddpackage(
+    cxx23_expected
+    GITHUB_REPOSITORY
+    arturbac/cxx23_expected
+    GIT_TAG
+    v1.0.0)
+endif()
 add_custom_target(unit_tests)
 add_library(small_vectors_ut_core)
 target_sources(small_vectors_ut_core PRIVATE unit_test_core.cc)
@@ -124,35 +133,9 @@ add_unittest(meta_packed_struct_ut)
 add_unittest(strong_type_ut)
 add_unittest(string_ut)
 add_unittest(ranges_ut)
-add_unittest(expected_ut)
-add_unittest(expected_conformance_ut)
-
-# An ignored result has to give a warning of the compiler with every C++ library.
-if(NOT MSVC)
-  separate_arguments(expected_compiler_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
-  add_test(
-    NAME expected_ignored
-    COMMAND
-      ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
-      -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_ignored.cc)
-  set_tests_properties(expected_ignored PROPERTIES PASS_REGULAR_EXPRESSION
-                                                    "expected_ignored\\.cc:[0-9]+[^\n]*nodiscard.*expected_ignored\\.cc:[0-9]+[^\n]*nodiscard")
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    add_test(
-      NAME expected_dangling
-      COMMAND
-        ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
-        -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/expected_dangling.cc)
-    set_tests_properties(expected_dangling PROPERTIES PASS_REGULAR_EXPRESSION
-                                                      "expected_dangling\\.cc:8:[^\n]*temporary.*expected_dangling\\.cc:9:[^\n]*temporary")
-    # the tests above build with -Wno-weak-vtables, this one checks the pragma of expected.h without it
-    add_test(
-      NAME expected_weak_vtables
-      COMMAND
-        ${CMAKE_CXX_COMPILER} ${expected_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
-        -Werror=weak-vtables -I${PROJECT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/compile_pass/expected_weak_vtables.cc)
-  endif()
+if(SMALL_VECTORS_FETCH_EXPECTED)
+  add_unittest(expected_relocation_ut)
+  target_link_libraries(expected_relocation_ut PRIVATE cxx23_expected::cxx23_expected)
 endif()
 
 add_unittest(inclass_storage_ut)

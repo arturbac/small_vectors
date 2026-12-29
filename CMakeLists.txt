@@ -46,6 +46,19 @@ else()
   set(SMALL_VECTORS_ENABLE_UNIT_TESTS OFF)
 endif()
 
+# The library does not use cxx23_expected; the unit tests take it to check that the containers relocate its objects by
+# copying the memory. A project above gives its own version of expected and does not fetch it.
+option(
+  SMALL_VECTORS_FETCH_EXPECTED
+  "fetch cxx23_expected through CPM for the unit tests"
+  ${PROJECT_IS_TOP_LEVEL})
+if(PROJECT_IS_TOP_LEVEL)
+  add_feature_info(
+    "SMALL_VECTORS_FETCH_EXPECTED"
+    SMALL_VECTORS_FETCH_EXPECTED
+    "fetch cxx23_expected through CPM for the unit tests")
+endif()
+
 if(NOT
    DEFINED
    CMAKE_CXX_STANDARD
