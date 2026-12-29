@@ -11,18 +11,25 @@ namespace expected_relocation
   {
 using small_vectors::concepts::is_trivially_relocatable;
 
-// counts the calls of its move constructor; marked as relocatable by copying the memory
+// counts the moves of the object; marked as relocatable by copying the memory
 struct marked_t
   {
   int value;
-  int * moves;
+  int moves{};
 
-  marked_t(int initial, int * counter) noexcept : value{initial}, moves{counter} {}
+  explicit marked_t(int initial) noexcept : value{initial} {}
 
-  marked_t(marked_t && other) noexcept : value{other.value}, moves{other.moves} { ++*moves; }
+  marked_t(marked_t && other) noexcept : value{other.value}, moves{other.moves + 1} {}
 
   marked_t(marked_t const &) = delete;
-  auto operator=(marked_t &&) -> marked_t & = delete;
+
+  auto operator=(marked_t && other) noexcept -> marked_t &
+    {
+    value = other.value;
+    moves = other.moves + 1;
+    return *this;
+    }
+
   auto operator=(marked_t const &) -> marked_t & = delete;
 
   ~marked_t() {}
@@ -34,14 +41,21 @@ consteval auto adl_decl_trivially_relocatable(marked_t const *) -> bool { return
 struct unmarked_t
   {
   int value;
-  int * moves;
+  int moves{};
 
-  unmarked_t(int initial, int * counter) noexcept : value{initial}, moves{counter} {}
+  explicit unmarked_t(int initial) noexcept : value{initial} {}
 
-  unmarked_t(unmarked_t && other) noexcept : value{other.value}, moves{other.moves} { ++*moves; }
+  unmarked_t(unmarked_t && other) noexcept : value{other.value}, moves{other.moves + 1} {}
 
   unmarked_t(unmarked_t const &) = delete;
-  auto operator=(unmarked_t &&) -> unmarked_t & = delete;
+
+  auto operator=(unmarked_t && other) noexcept -> unmarked_t &
+    {
+    value = other.value;
+    moves = other.moves + 1;
+    return *this;
+    }
+
   auto operator=(unmarked_t const &) -> unmarked_t & = delete;
 
   ~unmarked_t() {}
@@ -63,18 +77,22 @@ static_assert(not is_trivially_relocatable<cxx23::expected<void, unmarked_t>>);
 static_assert(is_trivially_relocatable<small_vectors::static_vector<cxx23::expected<marked_t, int>, 4>>);
 static_assert(not is_trivially_relocatable<small_vectors::static_vector<cxx23::expected<unmarked_t, int>, 4>>);
 
-// fills a vector with a buffer of 2 elements beyond the buffer and returns the moves made by the growth
+// fills a vector with a buffer of 2 elements beyond the buffer and returns the moves of the elements made by the growth
 template<typename value_type>
 auto moves_of_growth() -> int
   {
-  int moves{};
   small_vectors::small_vector<cxx23::expected<value_type, int>, uint32_t, 2u> vec;
   for(int i{}; i != 8; ++i)
-    vec.emplace_back(std::in_place, i, &moves);
+    vec.emplace_back(std::in_place, i);
   bool values_kept{true};
+  int moves{};
   for(int i{}; i != 8; ++i)
-    values_kept
-      = values_kept and vec[static_cast<uint32_t>(i)].has_value() and vec[static_cast<uint32_t>(i)]->value == i;
+    {
+    auto const & element{vec[static_cast<uint32_t>(i)]};
+    values_kept = values_kept and element.has_value() and element->value == i;
+    if(element.has_value())
+      moves += element->moves;
+    }
   boost::ut::expect(values_kept) << "the values have to survive the growth";
   return moves;
   }
