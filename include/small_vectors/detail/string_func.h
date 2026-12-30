@@ -121,6 +121,7 @@ struct shrink_to_fit_t
           storage_context_t new_space{sv_allocate<char_type>(optimal_capacity)};
           small_vectors_clang_unsafe_buffer_usage_begin  //
             uninitialized_copy(old_strage_data, old_strage_data + storage.size_, new_space.data);
+          cond_null_terminate(new_space.data, storage.size_);
           small_vectors_clang_unsafe_buffer_usage_end  //
             storage_context_t old_storage{storage.exchange_priv_(new_space, storage.size_)};
           assert(old_storage.data != nullptr);

@@ -1071,21 +1071,22 @@ int main()
       st v;
       reserve(v, 4);
       insert(v, begin(v), begin(test_values), std::next(begin(test_values), int(capacity(v))));
-      require_throw<std::runtime_error>([&v, &throwing]() { insert(v, v.begin(), begin(throwing), end(throwing)); });
+      tr |= require_throw<std::runtime_error>([&v, &throwing]()
+                                              { insert(v, v.begin(), begin(throwing), end(throwing)); });
 
-      require_throw<std::runtime_error>(
+      tr |= require_throw<std::runtime_error>(
         [&v, &throwing]()
         { insert(v, v.begin(), std::make_move_iterator(begin(throwing)), std::make_move_iterator(end(throwing))); }
       );
       v.front().set_value(128);
-      require_throw<std::runtime_error>([&v, &test_values]()
-                                        { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
+      tr |= require_throw<std::runtime_error>(
+        [&v, &test_values]() { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
       );
 
       v.front().set_value(0);
       v.back().set_value(128);
-      require_throw<std::runtime_error>([&v, &test_values]()
-                                        { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
+      tr |= require_throw<std::runtime_error>(
+        [&v, &test_values]() { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
       );
       return tr;
     };
@@ -1222,16 +1223,16 @@ int main()
       st v;
       reserve(v, 4);
       insert(v, begin(v), begin(test_values), std::next(begin(test_values), int(capacity(v))));
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), value_type{128}); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), value_type{128}); });
 
       value_type const tst{128};
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), tst); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), tst); });
       v.front().set_value(128);
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
 
       v.front().set_value(0);
       v.back().set_value(128);
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
       return tr;
     };
 

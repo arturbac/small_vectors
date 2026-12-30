@@ -201,7 +201,8 @@ basic_string_t
     return storage_.size_;
     }
 
-  inline constexpr basic_string_t() noexcept = default;
+  // the in class buffer of a static string is not initialized, an empty string still has its terminator
+  inline constexpr basic_string_t() noexcept { detail::string::cond_null_terminate(data()); }
 
   template<std::same_as<size_type> input_size_type>
   constexpr explicit basic_string_t(input_size_type count) :
@@ -217,7 +218,13 @@ basic_string_t
     {
     }
 
-  constexpr basic_string_t(basic_string_t && rh) noexcept { storage_.construct_move(std::move(rh.storage_)); }
+  // a relocation from the in class buffer copies only size() characters, so both strings get their terminator again
+  constexpr basic_string_t(basic_string_t && rh) noexcept
+    {
+    storage_.construct_move(std::move(rh.storage_));
+    detail::string::cond_null_terminate(data(), size());
+    detail::string::cond_null_terminate(rh.data());
+    }
 
   explicit constexpr basic_string_t(view_type const & rh) :
       storage_{detail::string::copy_construct<storage_type>(rh.begin(), rh.end())}
@@ -249,8 +256,12 @@ basic_string_t
 
   constexpr auto assign(basic_string_t && rh) noexcept [[clang::lifetimebound]] -> basic_string_t &
     {
+    // self move assignment keeps the string, so the source is not cleared
+    if(std::addressof(rh) == this) [[unlikely]]
+      return *this;
     storage_.assign_move(std::move(rh.storage_));
     detail::string::cond_null_terminate(data(), size());
+    detail::string::cond_null_terminate(rh.data());
     return *this;
     }
 

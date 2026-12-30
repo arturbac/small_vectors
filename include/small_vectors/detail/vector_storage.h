@@ -722,16 +722,31 @@ struct small_vector_storage
 
     if(rh.active_ == buffered)
       {
+      // invariant of the storage: in the buffered state every write of size_ is bounded by buffered_capacity, larger
+      // sizes switch to dynamic first (construct_copy, assign_copy here, uninitialized_construct and
+      // uninitialized_assign in detail/string_func.h); gcc does not know it and warns on the relocation.
+      // std::unreachable instead of [[assume]] (CXX-06.25): gcc 16 ignores [[assume]] in this path.
+      // Tests at the limits 0, full buffer, full + 1: verify_basic_string in unit_tests/string_ut.cc
+      if(rh.size_ > buffered_capacity)
+        std::unreachable();
       // activate buffered in union
       if(active_ == dynamic)
         {
         data_ = {};
         active_ = buffered;
         }
+// gcc 16 ignores the assumption above and reports -Warray-bounds on the byte relocation of the buffer
+#if defined(__GNUC__) and not defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#endif
       if constexpr(use_nothrow)
         uninitialized_relocate_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
       else
         uninitialized_relocate_with_copy_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
+#if defined(__GNUC__) and not defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
       }
     else
       {

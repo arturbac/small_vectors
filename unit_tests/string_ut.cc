@@ -96,6 +96,38 @@ consteval bool verify_basic_string()
     auto s{cast_fixed_string<uchar>("12")};
     tr |= constexpr_test(s[0u] == uchar('1') and s[1u] == uchar('2'));
     }
+    // move of a buffered string at the limits of its buffer: empty, full buffer, one more than the buffer (CXX-06.25)
+    {
+    using st = string;
+    using size_type = st::size_type;
+    auto const terminated
+      = [](st const & s) noexcept -> bool { return not detail::string::null_terminate_string or s[s.size()] == '\0'; };
+    auto const filled = [](st const & s, size_type count) noexcept -> bool
+    {
+      if(s.size() != count)
+        return false;
+      for(char const c: s)
+        if(c != 'x')
+          return false;
+      return true;
+    };
+    for(size_type const count: {size_type(0u), st::buffered_capacity(), size_type(st::buffered_capacity() + 1u)})
+      {
+        {
+        st src(count, 'x');
+        st const dst{std::move(src)};
+        tr |= constexpr_test(filled(dst, count) and terminated(dst));
+        tr |= constexpr_test(src.empty() and terminated(src));
+        }
+        {
+        st src(count, 'x');
+        st dst(size_type(2u), 'y');
+        dst = std::move(src);
+        tr |= constexpr_test(filled(dst, count) and terminated(dst));
+        tr |= constexpr_test(src.empty() and terminated(src));
+        }
+      }
+    }
   return static_cast<bool>(tr);
   }
 
@@ -128,7 +160,7 @@ static_assert(verify_basic_string());
 
 using namespace small_vectors;
 
-constexpr bool is_null_termianted(auto str) noexcept
+constexpr bool is_null_termianted(auto const & str) noexcept
   {
   if constexpr(small_vectors::detail::string::null_terminate_string)
     return str[size(str)] == '\0';
