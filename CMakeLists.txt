@@ -96,18 +96,19 @@ install(
   DESTINATION include
   FILE_SET HEADERS)
 
-configure_package_config_file(cmake/small_vectorsConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfig.cmake
-                              INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/small_vectors)
-write_basic_package_version_file(
-  ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfigVersion.cmake
-  VERSION ${PROJECT_VERSION}
-  COMPATIBILITY SameMajorVersion)
-
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfig.cmake
-              ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfigVersion.cmake
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/small_vectors)
-
+# The package files include small_vectorsTargets.cmake, so they are installed only together with it
 if(SMALL_VECTORS_EXPORT_CMAKE_TARGETS)
+  configure_package_config_file(
+    cmake/small_vectorsConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/small_vectors)
+  write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion)
+
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfig.cmake
+                ${CMAKE_CURRENT_BINARY_DIR}/small_vectorsConfigVersion.cmake
+          DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/small_vectors)
   install(
     EXPORT small_vectors_targets
     FILE small_vectorsTargets.cmake
