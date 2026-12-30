@@ -551,7 +551,7 @@ inline constexpr vector_outcome_e split_by_half(
   {
   using size_type = typename static_vector<V, N1>::size_type;
   // the unchecked version moves the upper half, rounded up for an odd size
-  auto const move_count{static_cast<size_type>(size(vec1) - (size(vec1) >> 1))};
+  auto const move_count{static_cast<size_type>(size(vec1) - (size(vec1) >> 1u))};
   if(free_space(vec2) >= move_count)
     {
     split_by_half<vector_tune_e::unchecked>(vec1, vec2);

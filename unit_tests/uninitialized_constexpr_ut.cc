@@ -311,12 +311,12 @@ int main()
   // regression: in constant evaluation uninitialized_move constructed at the address of the iterator, not at *result
   "test_uninitialized_move"_test = []
   {
-    auto constexpr_uninitialized_move = []<typename value_type>(value_type const *) -> metatests::test_result
+    auto const constexpr_uninitialized_move = []<typename value_type>(value_type const *) -> metatests::test_result
     {
       {
       auto const arr1{construct_vec<value_type, 10>()};
       auto arr2{arr1};
-      std::array<value_type *, 10> out;
+      std::array<value_type *, 10> out{};
       small_vectors::detail::uninitialized_move(begin(arr2), end(arr2), begin(out));
       constexpr_test(std::ranges::equal(arr1, out));
       destroy_vec(out);

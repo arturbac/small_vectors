@@ -862,7 +862,7 @@ static boost::ut::suite static_vector_push_back_full = []
 
   "push_back_full_throws"_test = []
   {
-    auto make_full = []
+    auto const make_full = []
     {
       vector_type vec;
       for(int value{}; value != 4; ++value)
