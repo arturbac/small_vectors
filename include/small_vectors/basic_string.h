@@ -330,10 +330,10 @@ basic_string_t
   inline constexpr auto end() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::end(*this)}; }
 
   constexpr operator view_type() const noexcept [[clang::lifetimebound]]
-    { return detail::tied_to(*this, view_type{data(), size()}); }
+    { return small_vectors::tied_to(*this, view_type{data(), size()}); }
 
   constexpr auto view() const noexcept [[clang::lifetimebound]] -> view_type
-    { return detail::tied_to(*this, view_type{data(), size()}); }
+    { return small_vectors::tied_to(*this, view_type{data(), size()}); }
 
   inline constexpr auto rbegin() noexcept [[clang::lifetimebound]] -> reverse_iterator
     { return reverse_iterator{end()}; }
@@ -412,14 +412,14 @@ basic_string_t
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), size_type(1), ch);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   inline constexpr auto insert(const_iterator pos, size_type count, char_type ch) [[clang::lifetimebound]] -> iterator
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), count, ch);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   template<std::forward_iterator forward_it>
@@ -428,7 +428,7 @@ basic_string_t
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(upos, first, last);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   constexpr auto append(size_type count, char_type ch) [[clang::lifetimebound]] -> basic_string_t &
@@ -481,7 +481,7 @@ basic_string_t
     {
     size_type const index{static_cast<size_type>(std::distance(cbegin(), pos))};
     detail::string::erase(storage_, index, 1u);
-    return detail::tied_to(*this, std::next(begin(), index));
+    return small_vectors::tied_to(*this, std::next(begin(), index));
     }
 
   constexpr auto erase(const_iterator first, const_iterator last) [[clang::lifetimebound]] -> iterator
@@ -495,14 +495,14 @@ basic_string_t
     else
       resize(index);
 
-    return detail::tied_to(*this, std::next(begin(), index));
+    return small_vectors::tied_to(*this, std::next(begin(), index));
     }
 
   constexpr void pop_back() { detail::string::pop_back(storage_); }
 
   inline constexpr auto substr(size_type pos, size_type count = npos) const noexcept [[clang::lifetimebound]]
   -> view_type
-    { return detail::tied_to(*this, view().substr(pos, count)); }
+    { return small_vectors::tied_to(*this, view().substr(pos, count)); }
 
   inline constexpr auto starts_with(std::convertible_to<view_type> auto const & s) const noexcept -> bool
     {

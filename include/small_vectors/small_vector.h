@@ -345,7 +345,7 @@ small_vector : public conditional_trivial_reloc_base<V>
     auto ix{std::distance(cbegin(), itpos)};
     auto res = detail::emplace(*this, itpos, std::forward<Args>(args)...);
     detail::handle_error(res);
-    return detail::tied_to(*this, std::next(begin(), ix));
+    return small_vectors::tied_to(*this, std::next(begin(), ix));
     }
 
   inline constexpr void reserve(size_type new_cap)

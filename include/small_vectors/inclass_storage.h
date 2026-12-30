@@ -3,7 +3,7 @@
 // SPDX-PackageHomePage: https://github.com/arturbac/small_vectors
 #pragma once
 
-#include <small_vectors/detail/lifetime.h>
+#include <small_vectors/lifetime.h>
 #include <cstddef>
 #include <new>
 #include <utility>
@@ -46,14 +46,16 @@ namespace inclass_storage
   template<concepts::same_as_inclass_storage storage_type>
   constexpr auto ptr(storage_type & store [[clang::lifetimebound]]) noexcept -> typename storage_type::value_type *
     {
-    return detail::tied_to(store, std::launder(reinterpret_cast<typename storage_type::value_type *>(&store.data[0])));
+    return small_vectors::tied_to(
+      store, std::launder(reinterpret_cast<typename storage_type::value_type *>(&store.data[0]))
+    );
     }
 
   template<concepts::same_as_inclass_storage storage_type>
   constexpr auto ptr(storage_type const & store [[clang::lifetimebound]]) noexcept ->
     typename storage_type::value_type const *
     {
-    return detail::tied_to(
+    return small_vectors::tied_to(
       store, std::launder(reinterpret_cast<typename storage_type::value_type const *>(&store.data[0]))
     );
     }
@@ -176,10 +178,10 @@ struct inclass_store_t
 
 private:
   constexpr auto ptr() noexcept [[clang::lifetimebound]] -> value_type *
-    { return detail::tied_to(*this, std::launder(reinterpret_cast<value_type *>(&store_.data[0]))); }
+    { return small_vectors::tied_to(*this, std::launder(reinterpret_cast<value_type *>(&store_.data[0]))); }
 
   constexpr auto ptr() const noexcept [[clang::lifetimebound]] -> value_type const *
-    { return detail::tied_to(*this, std::launder(reinterpret_cast<value_type const *>(&store_.data[0]))); }
+    { return small_vectors::tied_to(*this, std::launder(reinterpret_cast<value_type const *>(&store_.data[0]))); }
 
 public:
   constexpr inclass_store_t() noexcept(std::is_nothrow_default_constructible_v<value_type>)

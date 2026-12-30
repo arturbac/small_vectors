@@ -195,7 +195,7 @@ struct internal_data_context_t
   inline constexpr size_type free_space() const noexcept { return nic_sub(capacity(), size()); }
 
   inline explicit constexpr internal_data_context_t(vector_type & vec [[clang::lifetimebound]]) noexcept :
-      ctx{tied_to(vec, vec.storage_.context())},
+      ctx{small_vectors::tied_to(vec, vec.storage_.context())},
       size_{vec.size()}
     {
     }
@@ -287,9 +287,9 @@ inline constexpr auto erase_at_end(
   if(pos_ix < my.size())
     {
     detail::erase_at_end_impl(vec, my, pos_ix);
-    return tied_to(vec, unext(my.begin(), pos_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), pos_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 template<typename vector_type>
@@ -355,9 +355,9 @@ inline constexpr auto erase(
       std::destroy_at(unext(my.data(), nic_sub(my.size(), 1u)));
 
     vec.set_size_priv_(nic_sub(my.size(), 1u));
-    return tied_to(vec, unext(my.begin(), pos_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), pos_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -386,9 +386,9 @@ inline constexpr auto erase(
         std::move(unext(my.begin(), last_ix), my.end(), unext(my.begin(), first_ix));
       detail::erase_at_end_impl(vec, nic_sum(nic_sub(my.size(), last_ix), first_ix));
       }
-    return tied_to(vec, unext(my.begin(), first_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), first_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 ///\brief Removes the last element of the container.

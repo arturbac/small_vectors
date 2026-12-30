@@ -14,6 +14,8 @@ C++23 utilities library
 - **Basic Fixed String**: Enables manipulation of constant evaluated string literals.
 - **Expected/Unexpected**: since v5.0.0 `<small_vectors/utils/expected.h>` is removed; `cxx23::expected` is in the separate library [cxx23_expected](https://github.com/arturbac/cxx23_expected) (header `<cxx23/expected.h>`, target `cxx23_expected::cxx23_expected`). The containers relocate `cxx23::expected` by copying the memory when its value and its error allow it: cxx23_expected declares `adl_decl_trivially_relocatable` for it. The library itself does not depend on cxx23_expected; the unit tests of a standalone build fetch it through CPM, the option `SMALL_VECTORS_FETCH_EXPECTED` (default: `ON` only in a standalone build) turns this off together with the test of the relocation.
 
+- **Lifetime of views**: the accessors that return a view, a pointer or an iterator into a container are marked `[[clang::lifetimebound]]`, so clang reports a view that outlives its container. Where the lifetime analysis of clang can not follow the storage (`std::launder`, memory from the heap, a view built from a pointer and a size), `small_vectors::tied_to(owner, value)` from `<small_vectors/lifetime.h>` returns `value` and ties its lifetime to `owner`; the caller guarantees that `value` lives no longer than `owner`. It is a function object, so argument dependent lookup never finds it: call it qualified, and an unqualified `tied_to` of another library called with small_vectors types is not ambiguous with it.
+
 ## Minor Utility Features
 - **Meta Packed Struct**: Supports bit-packing data with strong typing. Version 2.3.0 introduced signed type support.
 - **Strong Type Wrapping**: Allows for the strong type wrapping of primitive types.

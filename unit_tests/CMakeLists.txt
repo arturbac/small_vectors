@@ -139,6 +139,25 @@ if(SMALL_VECTORS_FETCH_EXPECTED)
 endif()
 
 add_unittest(inclass_storage_ut)
+add_unittest(lifetime_ut)
+
+# A value tied by small_vectors::tied_to to a temporary owner and returned from a function: clang has to report it.
+if(CMAKE_CXX_COMPILER_ID
+   STREQUAL
+   "Clang"
+   AND NOT MSVC)
+  separate_arguments(
+    tied_to_compiler_flags
+    NATIVE_COMMAND
+    "${CMAKE_CXX_FLAGS}")
+  add_test(
+    NAME tied_to_dangling
+    COMMAND
+      ${CMAKE_CXX_COMPILER} ${tied_to_compiler_flags} -std=c++${CMAKE_CXX_STANDARD} -fsyntax-only
+      -I${PROJECT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/compile_fail/tied_to_dangling.cc)
+  set_tests_properties(tied_to_dangling PROPERTIES PASS_REGULAR_EXPRESSION
+                                                   "tied_to_dangling\\.cc:7:[^\n]*(Wreturn-stack-address|Wlifetime-safety-)")
+endif()
 
 # Only headers: newer versions of Boost have no library system
 find_package(Boost 1.74)

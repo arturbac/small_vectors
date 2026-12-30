@@ -1,6 +1,6 @@
 #pragma once
 #include <small_vectors/concepts/concepts.h>
-#include <small_vectors/detail/lifetime.h>
+#include <small_vectors/lifetime.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <utility>
 #include <memory>
@@ -85,7 +85,7 @@ struct aligned_storage_for_no_trivial
   [[nodiscard]]
   constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
-    return tied_to(
+    return small_vectors::tied_to(
       *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type *>(&data_)))
     );
     }
@@ -93,7 +93,7 @@ struct aligned_storage_for_no_trivial
   [[nodiscard]]
   constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
-    return tied_to(
+    return small_vectors::tied_to(
       *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type const *>(&data_)))
     );
     }
@@ -951,11 +951,11 @@ struct small_vector_storage<V, S, 0u>
 
   [[nodiscard]]
   inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
-    { return tied_to(*this, dynamic.data); }
+    { return small_vectors::tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
   inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
-    { return tied_to(*this, dynamic.data); }
+    { return small_vectors::tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
   inline constexpr auto capacity() const noexcept -> size_type
