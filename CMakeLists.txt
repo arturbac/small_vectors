@@ -112,7 +112,7 @@ if(SMALL_VECTORS_EXPORT_CMAKE_TARGETS)
     EXPORT small_vectors_targets
     FILE small_vectorsTargets.cmake
     NAMESPACE small_vectors::
-    DESTINATION lib/cmake/small_vectors)
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/small_vectors)
 endif()
 
 if(SMALL_VECTORS_ENABLE_UNIT_TESTS AND PROJECT_IS_TOP_LEVEL)
