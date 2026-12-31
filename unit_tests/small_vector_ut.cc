@@ -3195,3 +3195,98 @@ static boost::ut::suite small_vector_count_constructor = []
     expect(throws<std::bad_alloc>([&vec] { vec.reserve(uint64_t{1u} << 62u); }));
   };
 };
+
+// regression: uninitialized_copy, uninitialized_copy_n and uninitialized_fill took noexcept from the source type
+// (or the default constructor), while the element of the destination is constructed from *source; a throwing
+// construction from another type ended the program with std::terminate
+namespace
+  {
+struct throws_from_int
+  {
+  // number of constructions from int that succeed before the next one throws, set by the test
+  static inline int constructions_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  explicit throws_from_int(int v) : value{v}
+    {
+    if(constructions_left == 0)
+      throw std::runtime_error{"throws_from_int"};
+    --constructions_left;
+    ++alive;
+    }
+
+  throws_from_int(throws_from_int const & rh) noexcept : value{rh.value} { ++alive; }
+
+  throws_from_int(throws_from_int && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(throws_from_int const & rh) noexcept -> throws_from_int & = default;
+
+  auto operator=(throws_from_int && rh) noexcept -> throws_from_int & = default;
+
+  // std::copy of the insert into initialized space assigns the source element
+  auto operator=(int v) noexcept -> throws_from_int &
+    {
+    value = v;
+    return *this;
+    }
+
+  ~throws_from_int() { --alive; }
+  };
+  }  // namespace
+
+namespace copy_noexcept_types
+  {
+// the fill value is passed by value: a noexcept move keeps the initialization of the parameter out of the check
+// only declarations: the type is used only in noexcept(), so no member is defined
+struct declared_throwing_copy
+  {
+  declared_throwing_copy() noexcept;
+  declared_throwing_copy(declared_throwing_copy const &);  // throwing
+  declared_throwing_copy(declared_throwing_copy &&) noexcept;
+  };
+  }  // namespace copy_noexcept_types
+
+static boost::ut::suite small_vector_copy_other_type_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = throws_from_int;
+  static_assert(std::is_nothrow_copy_constructible_v<int>);
+  static_assert(not std::is_nothrow_constructible_v<element_type, int const &>);
+  static_assert(not noexcept(
+    small_vectors::detail::uninitialized_copy_n(std::declval<int const *>(), 1u, std::declval<element_type *>())
+  ));
+  static_assert(not noexcept(small_vectors::detail::uninitialized_copy(
+    std::declval<int const *>(), std::declval<int const *>(), std::declval<element_type *>()
+  )));
+
+  static_assert(std::is_nothrow_default_constructible_v<copy_noexcept_types::declared_throwing_copy>);
+  static_assert(not noexcept(small_vectors::detail::uninitialized_fill(
+    std::declval<copy_noexcept_types::declared_throwing_copy *>(),
+    std::declval<copy_noexcept_types::declared_throwing_copy *>(),
+    std::declval<copy_noexcept_types::declared_throwing_copy>()
+  )));
+
+  auto check{
+    []<typename vector_type>(std::type_identity<vector_type>)
+    {
+      std::array<int, 8> const source{1, 2, 3, 4, 5, 6, 7, 8};
+      element_type::constructions_left = 1'000'000;
+      vector_type vec;
+      vec.emplace_back(0);
+      int const alive_before{element_type::alive};
+
+      element_type::constructions_left = 3;
+      expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.end(), source.begin(), source.end()); }))
+        << "insert at end, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_before) << "insert at end, alive " << element_type::alive;
+    }
+  };
+
+  "copy_other_type_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "copy_other_type_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};

@@ -161,12 +161,15 @@ inline constexpr auto uninitialized_value_construct(
   return last;
   }
 
+/// each element is a copy of the lvalue fill_value, so noexcept comes from the copy, not from the default constructor
 template<typename iterator>
 inline constexpr auto uninitialized_fill(
   iterator first, iterator last, iterator_value_type_t<iterator> fill_value
-) noexcept(std::is_nothrow_constructible_v<iterator_value_type_t<iterator>>) -> iterator
+) noexcept(std::is_nothrow_constructible_v<iterator_value_type_t<iterator>, iterator_value_type_t<iterator> &>)
+  -> iterator
   {
-  constexpr bool use_nothrow = std::is_nothrow_constructible_v<iterator_value_type_t<iterator>>;
+  constexpr bool use_nothrow
+    = std::is_nothrow_constructible_v<iterator_value_type_t<iterator>, iterator_value_type_t<iterator> &>;
   using unwind = range_unwinder<use_nothrow, iterator>;
   unwind cur{first};
   small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -226,6 +229,12 @@ inline auto uninitialized_trivial_memcpy(InputIterator first, size_type count, F
 // -------------------------------
 // -- uninitialized_copy --
 
+/// an element of the destination is constructed from *source, which can be of another type (char const * into
+/// std::string), so noexcept and the unwinding come from that construction, not from the copy of the source type
+template<typename InputIterator, typename OutputIterator>
+inline constexpr bool is_nothrow_constructible_from_iter_v
+  = std::is_nothrow_constructible_v<std::iter_value_t<OutputIterator>, std::iter_reference_t<InputIterator>>;
+
 // memmove copies bytes, so it is only for the same value type of the source and the destination;
 // a source of another type (uint8_t into uint32_t) needs the conversion of each element
 template<typename InputIterator, typename OutputIterator>
@@ -261,7 +270,7 @@ template<concepts::input_iterator InputIterator, std::integral Size, concepts::f
 inline auto uninitialized_copy_n_impl(InputIterator first, Size count, ForwardIterator result)
   {
   static_assert(not trivially_copy_constructible_same_type<InputIterator, ForwardIterator>);
-  constexpr bool use_nothrow = std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>;
+  constexpr bool use_nothrow = is_nothrow_constructible_from_iter_v<InputIterator, ForwardIterator>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};
   small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -287,7 +296,7 @@ inline auto uninitialized_copy_impl(InputIterator first, InputIterator last, For
     contiguous_iterator_with_trivialy_copy_constructible<InputIterator>
     && contiguous_iterator_with_trivialy_copy_constructible<ForwardIterator>
   ));
-  constexpr bool use_nothrow = std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>;
+  constexpr bool use_nothrow = is_nothrow_constructible_from_iter_v<InputIterator, ForwardIterator>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};
   small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -300,7 +309,7 @@ inline auto uninitialized_copy_impl(InputIterator first, InputIterator last, For
 template<concepts::input_iterator InputIterator, concepts::forward_iterator ForwardIterator>
 inline constexpr auto uninitialized_copy(
   InputIterator first, InputIterator last, ForwardIterator result
-) noexcept(std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>) -> ForwardIterator
+) noexcept(is_nothrow_constructible_from_iter_v<InputIterator, ForwardIterator>) -> ForwardIterator
   {
   if(std::is_constant_evaluated())
     {
@@ -316,7 +325,7 @@ inline constexpr auto uninitialized_copy(
 template<concepts::input_iterator InputIterator, std::integral Size, concepts::forward_iterator ForwardIterator>
 inline constexpr void uninitialized_copy_n(
   InputIterator first, Size count, ForwardIterator result
-) noexcept(std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>)
+) noexcept(is_nothrow_constructible_from_iter_v<InputIterator, ForwardIterator>)
   {
   if(std::is_constant_evaluated())
     {
