@@ -1888,4 +1888,44 @@ static ut::suite static_string_source_length = []
     string_type const text{std::string_view{source}};
     expect(text.size() == 20u) << "size " << unsigned(text.size());
   };
+
+  "source_length_append_insert_replace"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}, std::size_t{300u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      string_type text{std::string_view{"keep"}};
+      expect(throws<std::length_error>([&text, &view] { text.append(view); })) << "append view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.append(source.begin(), source.end()); }))
+        << "append range, length " << length;
+      expect(throws<std::length_error>([&text, &view] { text.insert(1u, view); })) << "insert view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.insert(1u, source.begin(), source.end()); }))
+        << "insert range, length " << length;
+      expect(throws<std::length_error>([&text, &view] { text.replace(1u, 2u, view); }))
+        << "replace view, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed, length " << length;
+      }
+  };
+
+  // the source fits in size_type, the sum with the current length does not
+  "new_length_sum"_test = []
+  {
+    std::string source;
+    source.resize(250u, 'x');
+    std::string_view const view{source};
+    std::string start;
+    start.resize(20u, 'k');
+    std::string_view const start_view{start};
+    string_type text{start_view};
+    expect(throws<std::length_error>([&text, &view] { text.append(view); })) << "append view 20 + 250";
+    expect(throws<std::length_error>([&text] { text.append(string_type::size_type{250u}, 'x'); }))
+      << "append fill 20 + 250";
+    expect(throws<std::length_error>([&text, &view] { text.insert(1u, view); })) << "insert view 20 + 250";
+    expect(throws<std::length_error>([&text] { text.insert(1u, string_type::size_type{250u}, 'x'); }))
+      << "insert fill 20 + 250";
+    expect(throws<std::length_error>([&text, &view] { text.replace(1u, 2u, view); })) << "replace view 20 - 2 + 250";
+    expect(text.view() == start_view) << "text changed, size " << unsigned(text.size());
+  };
 };

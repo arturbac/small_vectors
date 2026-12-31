@@ -278,6 +278,18 @@ inline constexpr auto checked_source_size(std::integral auto count) -> size_type
   return size_type(count);
   }
 
+///\brief new length of the string from the kept and the added length, the length with the null termination must fit
+/// in size_type
+///\throws std::length_error when it does not fit, a sum in size_type would wrap before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_new_size(size_type kept, size_type added) -> size_type
+  {
+  if(added > std::numeric_limits<size_type>::max() - null_termination - kept) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(kept + added);
+  }
+
 //-------------------------------------------------------------------------------------------------------------------
 template<detail_concepts::vector_storage vector_storage>
 struct copy_construct_t
@@ -540,7 +552,7 @@ struct replace_aux_t
     if(pos > storage.size_) [[unlikely]]
       throw std::out_of_range("index is out of range");
 
-    size_type str_new_size = storage.size_ - old_size + new_size;
+    size_type const str_new_size{checked_new_size<size_type>(storage.size_ - old_size, new_size)};
     size_type const raw_size = str_new_size + null_termination;
     if(raw_size <= storage.capacity())
       {
@@ -607,7 +619,7 @@ struct replace_copy_t
     {
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
-    size_type new_count{static_cast<size_type>(std::ranges::distance(first, last))};
+    size_type new_count{checked_source_size<size_type>(std::ranges::distance(first, last))};
     replace_aux(
       storage,
       pos,
@@ -691,7 +703,7 @@ struct insert_copy_t
     {
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
-    size_type count{static_cast<size_type>(std::ranges::distance(first, last))};
+    size_type count{checked_source_size<size_type>(std::ranges::distance(first, last))};
     replace_aux(
       storage,
       pos,
@@ -714,7 +726,7 @@ struct append_fill_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type new_size{static_cast<size_type>(storage.size_ + count)};
+    size_type const new_size{checked_new_size<size_type>(storage.size_, count)};
     resize_and_overwrite(
       storage,
       new_size,
@@ -740,8 +752,8 @@ struct append_copy_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type count{static_cast<size_type>(std::ranges::distance(first, last))};
-    size_type new_size{static_cast<size_type>(storage.size_ + count)};
+    size_type const count{checked_source_size<size_type>(std::ranges::distance(first, last))};
+    size_type const new_size{checked_new_size<size_type>(storage.size_, count)};
     resize_and_overwrite(
       storage,
       new_size,
