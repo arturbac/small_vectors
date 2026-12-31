@@ -115,12 +115,16 @@ consteval bool verify_basic_string()
       {
         {
         st src(count, 'x');
+        tr |= constexpr_test(src.size() <= src.capacity());
+        tr |= constexpr_test((src.capacity() == st::buffered_capacity()) == (count <= st::buffered_capacity()));
         st const dst{std::move(src)};
         tr |= constexpr_test(filled(dst, count) and terminated(dst));
         tr |= constexpr_test(src.empty() and terminated(src));
         }
         {
         st src(count, 'x');
+        tr |= constexpr_test(src.size() <= src.capacity());
+        tr |= constexpr_test((src.capacity() == st::buffered_capacity()) == (count <= st::buffered_capacity()));
         st dst(size_type(2u), 'y');
         dst = std::move(src);
         tr |= constexpr_test(filled(dst, count) and terminated(dst));
