@@ -3,6 +3,8 @@
 #include <small_vectors/utils/utility_cxx20.h>
 #include <small_vectors/concepts/concepts.h>
 #include <memory>
+#include <concepts>
+#include <iterator>
 #include <cstddef>
 #include <cstring>
 #include <cassert>
@@ -224,10 +226,19 @@ inline auto uninitialized_trivial_memcpy(InputIterator first, size_type count, F
 // -------------------------------
 // -- uninitialized_copy --
 
+// memmove copies bytes, so it is only for the same value type of the source and the destination;
+// a source of another type (uint8_t into uint32_t) needs the conversion of each element
+template<typename InputIterator, typename OutputIterator>
+concept trivially_copy_constructible_same_type
+  = contiguous_iterator_with_trivialy_copy_constructible<InputIterator>
+    && contiguous_iterator_with_trivialy_copy_constructible<OutputIterator>
+    && std::same_as<std::iter_value_t<InputIterator>, std::iter_value_t<OutputIterator>>;
+
 template<
   contiguous_iterator_with_trivialy_copy_constructible InputIterator,
   std::integral Size,
   contiguous_iterator_with_trivialy_copy_constructible OutputIterator>
+  requires std::same_as<std::iter_value_t<InputIterator>, std::iter_value_t<OutputIterator>>
 inline auto uninitialized_copy_n_impl(InputIterator first, Size count, OutputIterator out) -> OutputIterator
   {
   static constexpr auto elem_size{sizeof(std::iter_value_t<InputIterator>)};
@@ -249,10 +260,7 @@ inline auto uninitialized_copy_n_impl(InputIterator first, Size count, OutputIte
 template<concepts::input_iterator InputIterator, std::integral Size, concepts::forward_iterator ForwardIterator>
 inline auto uninitialized_copy_n_impl(InputIterator first, Size count, ForwardIterator result)
   {
-  static_assert(!(
-    contiguous_iterator_with_trivialy_copy_constructible<InputIterator>
-    && contiguous_iterator_with_trivialy_copy_constructible<ForwardIterator>
-  ));
+  static_assert(not trivially_copy_constructible_same_type<InputIterator, ForwardIterator>);
   constexpr bool use_nothrow = std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>;
   using unwind = range_unwinder<use_nothrow, ForwardIterator>;
   unwind cur{result};

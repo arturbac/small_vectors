@@ -18,6 +18,7 @@
 #include <type_traits>
 #include <memory>
 #include <utility>
+#include <array>
 
 // Values of concepts::is_trivially_relocatable: the old clang builtin stays and the marker
 // adl_decl_trivially_relocatable adds the vectors and strings of the library, also in gcc and also vectors without
@@ -3059,5 +3060,21 @@ static boost::ut::suite small_vector_emplace_back_alias = []
     vec.emplace_back(vec[0u]);
     expect(vec.size() == old_size + 1u) << "size " << vec.size();
     expect(vec[0u].value == 7 and vec.back().value == 7) << "first " << vec[0u].value << " last " << vec.back().value;
+  };
+};
+
+// regression: the copy of a contiguous range of another trivially copyable type used memmove with the size of the
+// source element, so a vector of uint32_t from a range of uint8_t got bytes instead of the converted values
+static boost::ut::suite small_vector_copy_other_type = []
+{
+  using namespace boost::ut;
+
+  "range_of_other_type_converts_values"_test = []
+  {
+    std::array<uint8_t, 5u> const source{1u, 2u, 200u, 255u, 7u};
+    small_vectors::small_vector<uint32_t, uint32_t, 0u> vec(source.begin(), source.end());
+    expect(fatal(vec.size() == source.size())) << "size " << vec.size();
+    expect(std::ranges::equal(vec, source))
+      << "values " << vec[0u] << ' ' << vec[1u] << ' ' << vec[2u] << ' ' << vec[3u] << ' ' << vec[4u];
   };
 };
