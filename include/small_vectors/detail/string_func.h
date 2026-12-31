@@ -44,6 +44,18 @@ inline constexpr bool null_terminate_string = true;
 inline constexpr uint8_t null_termination = null_terminate_string ? 1u : 0u;
 
 //-------------------------------------------------------------------------------------------------------------------
+/// \returns new dynamic storage for \p capacity characters
+/// \throws std::bad_alloc when the allocation fails, before the caller changes the string
+template<typename char_type, typename size_type>
+inline constexpr auto allocate_or_throw(size_type capacity) -> storage_context_t<char_type, size_type>
+  {
+  storage_context_t new_space{sv_allocate<char_type>(capacity)};
+  if(new_space.data == nullptr) [[unlikely]]
+    throw std::bad_alloc{};
+  return new_space;
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
 template<typename char_type>
 struct growth_t
   {
@@ -119,7 +131,7 @@ struct shrink_to_fit_t
         if(optimal_capacity != storage.capacity())
           {
           auto old_strage_data{storage.data()};
-          storage_context_t new_space{sv_allocate<char_type>(optimal_capacity)};
+          storage_context_t new_space{allocate_or_throw<char_type>(optimal_capacity)};
           small_vectors_clang_unsafe_buffer_usage_begin  //
             uninitialized_copy(old_strage_data, old_strage_data + storage.size_, new_space.data);
           cond_null_terminate(new_space.data, storage.size_);
@@ -170,7 +182,7 @@ struct uninitialized_construct_t
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto last = uninitialized_fn(new_space.data);
         cond_null_terminate(last);
         storage.data_ = new_space;
@@ -231,7 +243,7 @@ struct uninitialized_assign_t
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto last = uninitialized_fn(new_space.data);
         cond_null_terminate(last);
         // deallocate old space
@@ -417,7 +429,7 @@ struct reserve_t
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto first{storage.data()};
         small_vectors_clang_unsafe_buffer_usage_begin  //
           auto last{first + storage.size_ + null_termination};
@@ -459,7 +471,7 @@ struct resize_and_overwrite_t
     else if constexpr(vector_storage::supports_reallocation)
       {
       auto new_capacity{growth<char_type>(raw_size)};
-      storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+      storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
       auto data{storage.data()};
       small_vectors_clang_unsafe_buffer_usage_begin  //
         uninitialized_copy(data, data + storage.size_, new_space.data);
@@ -590,7 +602,7 @@ struct replace_aux_t
     else if constexpr(vector_storage::supports_reallocation)
       {
       size_type new_capacity{growth<char_type>(raw_size)};
-      storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+      storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
       char_type * data{storage.data()};
 
       small_vectors_clang_unsafe_buffer_usage_begin  //

@@ -132,6 +132,8 @@ add_unittest(composed_pointer_with_data_ut)
 add_unittest(meta_packed_struct_ut)
 add_unittest(strong_type_ut)
 add_unittest(string_ut)
+# replaces the global nothrow aligned operator new, so it has its own executable
+add_unittest(string_alloc_ut)
 add_unittest(ranges_ut)
 if(SMALL_VECTORS_FETCH_EXPECTED)
   add_unittest(expected_relocation_ut)
