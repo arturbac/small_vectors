@@ -2,6 +2,8 @@
 #include <small_vectors/algo/bwt.h>
 #include <unit_test_core.h>
 #include <iostream>
+#include <string_view>
+#include <utility>
 
 using metatests::constexpr_test;
 using metatests::run_consteval_test;
@@ -16,6 +18,17 @@ using value_type_list = metatests::type_list<char, char8_t, char16_t, char32_t, 
 // using value_type_list = metatests::type_list<char>;
 using small_vectors::cast_fixed_string;
 using std::ranges::begin;
+
+// encode and decode allocate work buffers, so an allocation failure reaches the caller as std::bad_alloc
+namespace bwt = small_vectors::algo::bwt;
+static_assert(!noexcept(bwt::encode<'$'>(std::declval<std::string_view const &>(), std::declval<char *>())));
+static_assert(
+  !noexcept(bwt::encode<'$'>(std::declval<char const *>(), std::declval<char const *>(), std::declval<char *>()))
+);
+static_assert(!noexcept(bwt::decode<'$'>(std::declval<std::string_view const &>(), std::declval<char *>())));
+static_assert(
+  !noexcept(bwt::decode<'$'>(std::declval<char const *>(), std::declval<char const *>(), std::declval<char *>()))
+);
 
 namespace encode_test
   {

@@ -25,6 +25,7 @@ struct encode_t
   {
   static constexpr char end_marker = EndMarker;
 
+  // Throws std::bad_alloc when an allocation of the work buffers fails; the caller catches it.
   template<
     std::contiguous_iterator source_iterator,
     std::sentinel_for<source_iterator> sentinel,
@@ -32,7 +33,7 @@ struct encode_t
     requires std::indirectly_copyable<source_iterator, out_iterator>
   small_vector_static_call_operator constexpr auto operator()(
     source_iterator beg, sentinel end, out_iterator out [[clang::lifetimebound]]
-  ) small_vector_static_call_operator_const noexcept -> out_iterator
+  ) small_vector_static_call_operator_const -> out_iterator
     {
     namespace ranges = std::ranges;
     using char_type = std::iter_value_t<source_iterator>;
@@ -89,7 +90,7 @@ struct encode_t
   template<std::ranges::contiguous_range contiguous_range, std::weakly_incrementable out_iterator>
   small_vector_static_call_operator constexpr auto operator()(
     contiguous_range const & range, out_iterator out [[clang::lifetimebound]]
-  ) small_vector_static_call_operator_const noexcept
+  ) small_vector_static_call_operator_const
     { return operator()(std::ranges::begin(range), std::ranges::end(range), out); }
   };
 
@@ -101,6 +102,7 @@ struct decode_t
   {
   static constexpr char end_marker = EndMarker;
 
+  // Throws std::bad_alloc when an allocation of the work buffers fails; the caller catches it.
   template<
     std::contiguous_iterator source_iterator,
     std::sentinel_for<source_iterator> sentinel,
@@ -108,7 +110,7 @@ struct decode_t
     requires std::indirectly_copyable<source_iterator, out_iterator>
   small_vector_static_call_operator constexpr auto operator()(
     source_iterator beg, sentinel end, out_iterator out [[clang::lifetimebound]]
-  ) small_vector_static_call_operator_const noexcept -> out_iterator
+  ) small_vector_static_call_operator_const -> out_iterator
     {
     namespace ranges = std::ranges;
     using small_vectors::small_vector;
@@ -167,7 +169,7 @@ struct decode_t
   template<std::ranges::contiguous_range contiguous_range, std::weakly_incrementable out_iterator>
   small_vector_static_call_operator constexpr auto operator()(
     contiguous_range const & range, out_iterator out [[clang::lifetimebound]]
-  ) small_vector_static_call_operator_const noexcept
+  ) small_vector_static_call_operator_const
     { return operator()(std::ranges::begin(range), std::ranges::end(range), out); }
   };
 
