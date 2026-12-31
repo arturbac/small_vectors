@@ -461,9 +461,7 @@ template<typename V, typename S, uint64_t N>
 [[nodiscard]]
 inline constexpr auto free_space(small_vector<V, S, N> const & vec) noexcept ->
   typename small_vector<V, S, N>::size_type
-  {
-  return vec.free_space();
-  }
+  { return detail::free_space(vec); }
 
 template<concepts::same_as_small_vector small_vector_type>
 [[nodiscard]]

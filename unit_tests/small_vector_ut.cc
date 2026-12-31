@@ -2348,11 +2348,11 @@ int main()
         insert(vec, begin(vec), begin(expected), end(expected));
         reserve(vec, 2 * first_growth);
         tr |= constexpr_test(size(vec) == first_growth) | constexpr_test(capacity(vec) == 2 * first_growth)
-              | constexpr_test(equal(vec, expected));
+              | constexpr_test(free_space(vec) == first_growth) | constexpr_test(equal(vec, expected));
         auto res = shrink_to_fit(vec);
         tr |= constexpr_test(res == no_error) | constexpr_test(size(vec) == first_growth)
               | constexpr_test(capacity(vec) == first_growth) | constexpr_test(vec.active_storage() == dynamic)
-              | constexpr_test(equal(vec, expected));
+              | constexpr_test(free_space(vec) == 0u) | constexpr_test(equal(vec, expected));
         }
       if constexpr(expected_istorage(capacity_req) == buffered)
         {
