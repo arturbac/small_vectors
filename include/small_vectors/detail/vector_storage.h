@@ -728,10 +728,11 @@ struct small_vector_storage
         data_ = {};
         active_ = buffered;
         }
-// gcc 16 reports -Warray-bounds on the byte relocation of the buffer
+// gcc 16 reports -Warray-bounds and -Wstringop-overflow on the byte relocation of the buffer
 #if defined(__GNUC__) and not defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Warray-bounds"
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
 #endif
       if constexpr(use_nothrow)
         uninitialized_relocate_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
