@@ -19,6 +19,7 @@
 #include <memory>
 #include <utility>
 #include <array>
+#include <iterator>
 
 // Values of concepts::is_trivially_relocatable: the old clang builtin stays and the marker
 // adl_decl_trivially_relocatable adds the vectors and strings of the library, also in gcc and also vectors without
@@ -2849,6 +2850,100 @@ static boost::ut::suite small_vector_copy_noexcept = []
     = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
 
   "copy_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// regression: insert from lvalue iterators was noexcept by the move constructor of the element while it copies the
+// elements, a throwing copy ended the program
+namespace
+  {
+struct nothrow_move_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_move_throwing_copy() noexcept { ++alive; }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_move_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(nothrow_move_throwing_copy const & rh) noexcept -> nothrow_move_throwing_copy & = default;
+  auto operator=(nothrow_move_throwing_copy && rh) noexcept -> nothrow_move_throwing_copy & = default;
+
+  ~nothrow_move_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_insert_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_move_throwing_copy;
+  static_assert(std::is_nothrow_move_constructible_v<element_type>);
+  static_assert(not std::is_nothrow_copy_constructible_v<element_type>);
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               using const_iterator = typename vector_type::const_iterator;
+               expect(
+                 not noexcept(small_vectors::detail::insert(
+                   std::declval<vector_type &>(),
+                   std::declval<const_iterator>(),
+                   std::declval<element_type *>(),
+                   std::declval<element_type *>()
+                 ))
+               ) << "insert from lvalue iterators is noexcept";
+               expect(
+                 noexcept(small_vectors::detail::insert(
+                   std::declval<vector_type &>(),
+                   std::declval<const_iterator>(),
+                   std::declval<std::move_iterator<element_type *>>(),
+                   std::declval<std::move_iterator<element_type *>>()
+                 ))
+               ) << "insert from move iterators is not noexcept";
+
+               element_type::copies_left = 1'000'000;
+               std::array<element_type, 4> small_source{};
+               std::array<element_type, 40> large_source{};
+               vector_type vec;
+               vec.emplace_back();
+               vec.emplace_back();
+               int const alive_before{element_type::alive};
+
+               // with the buffered capacity the new elements fit into the free space, the second copy throws
+               element_type::copies_left = 1;
+               expect(
+                 throws<std::runtime_error>([&vec, &small_source]
+                                            { vec.insert(vec.begin(), small_source.begin(), small_source.end()); })
+               ) << "insert in free space, buffered capacity "
+                 << vector_type::buffered_capacity();
+               expect(vec.size() == 2u) << "insert in free space, size " << vec.size();
+               expect(element_type::alive == alive_before) << "insert in free space, alive " << element_type::alive;
+
+               // the new elements need a new storage, the fourth copy throws
+               element_type::copies_left = 3;
+               expect(
+                 throws<std::runtime_error>([&vec, &large_source]
+                                            { vec.insert(vec.end(), large_source.begin(), large_source.end()); })
+               ) << "insert with reallocation, buffered capacity "
+                 << vector_type::buffered_capacity();
+               expect(vec.size() == 2u) << "insert with reallocation, size " << vec.size();
+               expect(element_type::alive == alive_before) << "insert with reallocation, alive " << element_type::alive;
+             }};
+
+  "insert_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "insert_noexcept_dynamic"_test
     = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
 };
 

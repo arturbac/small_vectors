@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <type_traits>
+#include <array>
 #include <iostream>
 
 //____________________________________________________________________________//
@@ -933,6 +934,74 @@ static boost::ut::suite static_vector_copy_noexcept = []
     element_type::copies_left = 3;
     expect(throws<std::runtime_error>([&source, &target] { target = source; })) << "copy assignment";
     expect(element_type::alive <= alive_before + 1) << "copy assignment, alive " << element_type::alive;
+  };
+};
+
+// regression: insert from lvalue iterators was noexcept by the move constructor of the element while it copies the
+// elements, a throwing copy ended the program
+namespace
+  {
+struct nothrow_move_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_move_throwing_copy() noexcept { ++alive; }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_move_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(nothrow_move_throwing_copy const & rh) noexcept -> nothrow_move_throwing_copy & = default;
+  auto operator=(nothrow_move_throwing_copy && rh) noexcept -> nothrow_move_throwing_copy & = default;
+
+  ~nothrow_move_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite static_vector_insert_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_move_throwing_copy;
+  using vector_type = small_vectors::static_vector<element_type, 16>;
+  static_assert(std::is_nothrow_move_constructible_v<element_type>);
+  static_assert(not std::is_nothrow_copy_constructible_v<element_type>);
+
+  "static_vector_insert_noexcept"_test = []
+  {
+    expect(
+      not noexcept(std::declval<vector_type &>().insert(
+        std::declval<vector_type::iterator>(), std::declval<element_type *>(), std::declval<element_type *>()
+      ))
+    ) << "insert from lvalue iterators is noexcept";
+
+    element_type::copies_left = 1'000'000;
+    std::array<element_type, 4> source{};
+    vector_type vec;
+    vec.emplace_back();
+    vec.emplace_back();
+    int const alive_before{element_type::alive};
+
+    element_type::copies_left = 1;
+    expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.begin(), source.begin(), source.end()); }))
+      << "insert at begin";
+    expect(vec.size() == 2u) << "insert at begin, size " << vec.size();
+    expect(element_type::alive == alive_before) << "insert at begin, alive " << element_type::alive;
+
+    element_type::copies_left = 1;
+    expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.end(), source.begin(), source.end()); }))
+      << "insert at end";
+    expect(vec.size() == 2u) << "insert at end, size " << vec.size();
+    expect(element_type::alive == alive_before) << "insert at end, alive " << element_type::alive;
   };
 };
 

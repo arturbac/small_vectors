@@ -587,11 +587,11 @@ inline constexpr vector_outcome_e insert(
 ) noexcept(concepts::
              is_nothrow_move_constr_and_constr_v<
                typename vector_type::value_type,
-               detail::iterator_value_type_t<source_iterator>>)
+               std::iter_reference_t<source_iterator>>)
   {
-  constexpr bool use_nothrow = concepts::is_nothrow_move_constr_and_constr_v<
-    typename vector_type::value_type,
-    detail::iterator_value_type_t<source_iterator>>;
+  // new elements are constructed from *iterator, a copy for an lvalue iterator and a move for std::move_iterator
+  constexpr bool use_nothrow = concepts::
+    is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, std::iter_reference_t<source_iterator>>;
 
   using size_type = typename vector_type::size_type;
   auto const new_el_count{std::distance(itbeg, itend)};
