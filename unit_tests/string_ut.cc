@@ -1929,3 +1929,27 @@ static ut::suite static_string_source_length = []
     expect(text.view() == start_view) << "text changed, size " << unsigned(text.size());
   };
 };
+
+// regression: assignment from the own text of a string on the heap released the heap before the copy
+static ut::suite string_self_assign_heap = []
+{
+  using namespace ut;
+  using string_type = small_vectors::string;
+
+  "self_assign_after_reserve"_test = []
+  {
+    string_type text{std::string_view{"1234"}};
+    text.reserve(200u);
+    string_type const & alias{text};
+    text = alias;
+    expect(text.view() == std::string_view{"1234"}) << "text after self assign: " << text.view();
+  };
+
+  "assign_own_view_after_reserve"_test = []
+  {
+    string_type text{std::string_view{"1234"}};
+    text.reserve(200u);
+    text = text.view().substr(1u);
+    expect(text.view() == std::string_view{"234"}) << "text after assign of own view: " << text.view();
+  };
+};

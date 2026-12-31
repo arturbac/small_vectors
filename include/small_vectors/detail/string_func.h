@@ -7,6 +7,7 @@
 #include <ranges>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <small_vectors/utils/static_call_operator.h>
 
@@ -212,16 +213,18 @@ struct uninitialized_assign_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
+    static_assert(
+      std::is_nothrow_invocable_v<lambda const &, char_type *>,
+      "uninitialized_fn must not throw, the old dynamic buffer is released after it"
+    );
     size_type const raw_size = sz + null_termination;
 
+    // the source can point into the old dynamic buffer (s = s, a view of s), it is released after the copy
+    typename vector_storage::storage_context_type released_storage{};
     if constexpr(vector_storage::supports_reallocation)
       if(raw_size <= vector_storage::buffered_capacity && storage.active_ == small_vector_storage_type::dynamic)
         [[unlikely]]
-        {
-        storage_context_t old_storage{storage.switch_static_priv_()};
-        if(old_storage.data != nullptr)
-          sv_deallocate(old_storage);
-        }
+        released_storage = storage.switch_static_priv_();
 
     if(storage.capacity() < raw_size) [[unlikely]]  // optimise for small buffered strings
       {
@@ -246,6 +249,9 @@ struct uninitialized_assign_t
       cond_null_terminate(last);
       }
     storage.size_ = sz;
+    if constexpr(vector_storage::supports_reallocation)
+      if(released_storage.data != nullptr) [[unlikely]]
+        sv_deallocate(released_storage);
     }
   };
 
