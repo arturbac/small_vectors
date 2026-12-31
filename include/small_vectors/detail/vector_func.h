@@ -522,11 +522,10 @@ inline constexpr auto emplace_back(vector_type & vec, Args &&... args)
           {
           // relocate elements
           if constexpr(nothrow_constr and nothrow_relocate)
-            // remains only for purprose of better data access order
             {
-            detail::uninitialized_relocate_n(my.data(), my.size(), new_space.data());
-            // construct new element
+            // construct new element before the relocation, args may refer to an element of vec
             std::construct_at(unext(new_space.data(), my.size()), std::forward<Args>(args)...);
+            detail::uninitialized_relocate_n(my.data(), my.size(), new_space.data());
             }
           else
             {

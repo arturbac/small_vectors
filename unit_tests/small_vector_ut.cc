@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <memory>
+#include <utility>
 
 // Values of concepts::is_trivially_relocatable: the old clang builtin stays and the marker
 // adl_decl_trivially_relocatable adds the vectors and strings of the library, also in gcc and also vectors without
@@ -3002,5 +3003,61 @@ static boost::ut::suite small_vector_no_buffer_move_assign_empty = []
       expect(swap_counted::alive == 2) << "alive " << swap_counted::alive;
       }
     expect(swap_counted::alive == 0) << "alive after destruction " << swap_counted::alive;
+  };
+};
+
+// a move leaves -1 in the source; the own move constructor makes the type relocated by a move, not by memcpy
+struct move_marked
+  {
+  int value{};
+
+  constexpr explicit move_marked(int v) noexcept : value{v} {}
+
+  constexpr move_marked(move_marked && other) noexcept : value{std::exchange(other.value, -1)} {}
+
+  constexpr move_marked(move_marked const &) noexcept = default;
+
+  constexpr auto operator=(move_marked && other) noexcept -> move_marked &
+    {
+    value = std::exchange(other.value, -1);
+    return *this;
+    }
+
+  constexpr auto operator=(move_marked const &) noexcept -> move_marked & = default;
+  };
+
+static_assert(not small_vectors::concepts::is_trivially_relocatable<move_marked>);
+static_assert(std::is_nothrow_move_constructible_v<move_marked>);
+static_assert(std::is_nothrow_copy_constructible_v<move_marked>);
+
+// regression: emplace_back on a full vector relocated the elements before it constructed the new one, so an argument
+// that refers to an element of the same vector was read after the move
+static boost::ut::suite small_vector_emplace_back_alias = []
+{
+  using namespace boost::ut;
+
+  "push_back_own_element_full_buffer"_test = []
+  {
+    // 4u: the smallest buffer allowed for a 4 byte element with uint32_t size (union_min_number_of_elements)
+    small_vectors::small_vector<move_marked, uint32_t, 4u> vec;
+    vec.emplace_back(7);
+    while(vec.size() != vec.capacity())
+      vec.emplace_back(8);
+    expect(vec.size() == 4u) << "size of the full buffer " << vec.size();
+    vec.push_back(vec[0u]);
+    expect(vec.size() == 5u) << "size " << vec.size();
+    expect(vec[0u].value == 7 and vec.back().value == 7) << "first " << vec[0u].value << " last " << vec.back().value;
+  };
+
+  "emplace_back_own_element_full_heap"_test = []
+  {
+    small_vectors::small_vector<move_marked, uint32_t, 0u> vec;
+    vec.emplace_back(7);
+    while(vec.size() != vec.capacity())
+      vec.emplace_back(8);
+    uint32_t const old_size{vec.size()};
+    vec.emplace_back(vec[0u]);
+    expect(vec.size() == old_size + 1u) << "size " << vec.size();
+    expect(vec[0u].value == 7 and vec.back().value == 7) << "first " << vec[0u].value << " last " << vec.back().value;
   };
 };
