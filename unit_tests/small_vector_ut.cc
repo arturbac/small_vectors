@@ -3173,3 +3173,17 @@ static boost::ut::suite small_vector_copy_other_type = []
       << "values " << vec[0u] << ' ' << vec[1u] << ' ' << vec[2u] << ' ' << vec[3u] << ' ' << vec[4u];
   };
 };
+
+// regression: the constructor with a count dropped the result of the allocation, so a failed allocation gave an empty
+// vector without an exception and code that wrote count elements afterwards wrote outside the memory
+static boost::ut::suite small_vector_count_constructor = []
+{
+  using namespace boost::ut;
+
+  "count_constructor_failed_allocation_throws"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint64_t>;
+    // 2^62 bytes, no machine gives that much memory
+    expect(throws<std::bad_alloc>([] { vector_type const vec(uint64_t{1u} << 60u); }));
+  };
+};

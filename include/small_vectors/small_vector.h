@@ -111,9 +111,10 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr small_vector() noexcept = default;
 
-  constexpr explicit small_vector(size_type count) noexcept(noexcept(detail::resize(*this, count)))
+  constexpr explicit small_vector(size_type count)
     {
-    detail::resize(*this, count);
+    auto res{detail::resize(*this, count)};
+    detail::handle_error(res);
     }
 
   template<std::input_iterator InputIt>
