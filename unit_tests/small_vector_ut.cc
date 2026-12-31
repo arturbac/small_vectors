@@ -3186,4 +3186,12 @@ static boost::ut::suite small_vector_count_constructor = []
     // 2^62 bytes, no machine gives that much memory
     expect(throws<std::bad_alloc>([] { vector_type const vec(uint64_t{1u} << 60u); }));
   };
+
+  "reserve_size_overflow_throws"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint64_t>;
+    // 2^62 elements of 4 bytes give 2^64 bytes, which wraps size_t to 0
+    vector_type vec;
+    expect(throws<std::bad_alloc>([&vec] { vec.reserve(uint64_t{1u} << 62u); }));
+  };
 };

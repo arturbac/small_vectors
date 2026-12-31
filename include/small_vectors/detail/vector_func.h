@@ -412,6 +412,8 @@ inline constexpr storage_context_t<value_type, size_type> sv_allocate(size_type 
   else
     {
     std::align_val_t alignment{alignof(value_type)};
+    if(capacity > std::numeric_limits<size_t>::max() / sizeof(value_type)) [[unlikely]]
+      return storage_type{nullptr, size_type{}};
     size_t alloc_size{capacity * sizeof(value_type)};
     return storage_type{
       static_cast<value_type *>(
