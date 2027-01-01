@@ -90,4 +90,27 @@ private:
     --assignments_left;
     }
   };
+
+// run time tests: the construction from int always throws, all other operations are noexcept
+struct counted_throwing_from_int_t
+  {
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  counted_throwing_from_int_t() noexcept { ++alive; }
+
+  [[noreturn]]
+  explicit counted_throwing_from_int_t(int)
+    { throw std::runtime_error{"counted_throwing_from_int_t"}; }
+
+  counted_throwing_from_int_t(counted_throwing_from_int_t const & rh) noexcept : value{rh.value} { ++alive; }
+
+  counted_throwing_from_int_t(counted_throwing_from_int_t && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(counted_throwing_from_int_t const &) noexcept -> counted_throwing_from_int_t & = default;
+  auto operator=(counted_throwing_from_int_t &&) noexcept -> counted_throwing_from_int_t & = default;
+
+  ~counted_throwing_from_int_t() { --alive; }
+  };
   }  // namespace exceptdecl_test_types

@@ -25,6 +25,7 @@
 #include <small_vectors/detail/vector_storage.h>
 #include <small_vectors/detail/vector_func.h>
 #include <small_vectors/exceptdecl/nothrow_emplace.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back.h>
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
 
@@ -229,9 +230,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     }
 
   template<vector_tune_e tune = vector_tune_e::checked, typename... Args>
-  inline constexpr auto emplace_back(Args &&... args) noexcept(
-    tune == vector_tune_e::unchecked || noexcept(detail::emplace_back(*this, std::forward<Args>(args)...))
-  )
+  inline constexpr auto emplace_back(Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<value_type, Args...>)
     {
     if constexpr(tune == vector_tune_e::checked)
       return detail::emplace_back(*this, std::forward<Args>(args)...);

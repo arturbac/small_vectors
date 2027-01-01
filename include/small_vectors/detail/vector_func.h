@@ -3,6 +3,7 @@
 #include <small_vectors/detail/uninitialized_constexpr.h>
 #include <small_vectors/detail/vector_storage.h>
 #include <small_vectors/exceptdecl/nothrow_emplace.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back.h>
 #include <small_vectors/exceptdecl/nothrow_insert.h>
 #include <small_vectors/utils/enum_support.h>
 #include <memory>
@@ -454,7 +455,7 @@ inline constexpr void sv_deallocate(storage_context_t<value_type, size_type> sto
 template<typename vector_type, typename... Args>
 inline constexpr void emplace_back_unchecked(
   vector_type & vec, internal_data_context_t<vector_type> const & my, Args &&... args
-) noexcept(std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace_back<typename vector_type::value_type, Args...>)
   {
   std::construct_at(std::addressof(*my.end()), std::forward<Args>(args)...);
   vec.set_size_priv_(nic_sum(my.size(), 1u));
@@ -468,7 +469,7 @@ template<typename vector_type, typename... Args>
   }
 inline constexpr void emplace_back_unchecked(
   vector_type & vec, Args &&... args
-) noexcept(std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace_back<typename vector_type::value_type, Args...>)
   {
   internal_data_context_t const my{vec};
   detail::emplace_back_unchecked(vec, my, std::forward<Args>(args)...);

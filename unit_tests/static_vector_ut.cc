@@ -1052,6 +1052,24 @@ static_assert(emplace_unchecked_noexcept<throwing_copy_assign_t>);
 static_assert(not emplace_unchecked_noexcept<throwing_move_assign_t>);
 static_assert(not emplace_unchecked_noexcept<throwing_move_t>);
 static_assert(not emplace_unchecked_noexcept<throwing_from_int_t, int>);
+
+// emplace_back only constructs at the end, a static_vector does not relocate; the unchecked emplace_back was always
+// noexcept, the checked one also required a nothrow move
+template<vector_tune_e tune, typename element_type, typename... Args>
+inline constexpr bool emplace_back_noexcept
+  = noexcept(std::declval<vector_t<element_type> &>().template emplace_back<tune>(std::declval<Args>()...));
+
+static_assert(emplace_back_noexcept<vector_tune_e::checked, int, int>);
+static_assert(emplace_back_noexcept<vector_tune_e::checked, throwing_move_t>);
+static_assert(emplace_back_noexcept<vector_tune_e::checked, throwing_move_assign_t>);
+static_assert(emplace_back_noexcept<vector_tune_e::checked, throwing_from_int_t>);
+static_assert(not emplace_back_noexcept<vector_tune_e::checked, throwing_from_int_t, int>);
+
+static_assert(emplace_back_noexcept<vector_tune_e::unchecked, int, int>);
+static_assert(emplace_back_noexcept<vector_tune_e::unchecked, throwing_move_t>);
+static_assert(emplace_back_noexcept<vector_tune_e::unchecked, throwing_move_assign_t>);
+static_assert(emplace_back_noexcept<vector_tune_e::unchecked, throwing_from_int_t>);
+static_assert(not emplace_back_noexcept<vector_tune_e::unchecked, throwing_from_int_t, int>);
   }  // namespace static_insert_assign_noexcept_types
 
 static boost::ut::suite static_vector_insert_assign_noexcept = []
@@ -1091,6 +1109,28 @@ static boost::ut::suite static_vector_insert_assign_noexcept = []
     expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
       << "unchecked emplace before elements, alive " << element_type::alive << " size " << vec.size();
     element_type::assignments_left = 1'000'000;
+  };
+};
+
+// regression: the unchecked emplace_back was always noexcept, a throwing construction of the element ended the program
+static boost::ut::suite static_vector_emplace_back_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = exceptdecl_test_types::counted_throwing_from_int_t;
+  using vector_type = small_vectors::static_vector<element_type, 16>;
+
+  "static_vector_emplace_back_unchecked_throw"_test = []
+  {
+    vector_type vec;
+    vec.emplace_back();
+    vec.emplace_back();
+    int const alive_before{element_type::alive};
+
+    expect(throws<std::runtime_error>([&vec] { vec.emplace_back<vector_tune_e::unchecked>(1); }))
+      << "unchecked emplace_back with a throwing construction";
+    expect(vec.size() == 2u) << "unchecked emplace_back with a throwing construction, size " << vec.size();
+    expect(element_type::alive == alive_before)
+      << "unchecked emplace_back with a throwing construction, alive " << element_type::alive;
   };
 };
 
