@@ -308,6 +308,7 @@ static_vector : public conditional_trivial_reloc_base<V>
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { storage_.size_ = pos_ix; }
 
   inline constexpr void swap(static_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+    requires std::movable<value_type>
     { storage_.swap(b.storage_); }
   };
 

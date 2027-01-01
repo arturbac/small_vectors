@@ -2,7 +2,8 @@
 // two dynamic vectors, of vectors without a buffer and with itself, swap of two buffers with a throwing element,
 // construction by move with a throwing copy, resize with a throwing default constructor, elements with a large
 // alignment, a failed allocation, relocation of a type marked as trivially relocatable, erase, the constructors with
-// a count, from iterators and from an initializer list, and the assignments of static_vector.
+// a count, from iterators and from an initializer list, and the assignments of static_vector; elements that can only be
+// moved (swap, growth, construction and assignment by move, a throwing move).
 // The expected values come from std::vector and std::string.
 #include <small_vectors/small_vector.h>
 #include <small_vectors/static_vector.h>
@@ -10,7 +11,9 @@
 
 #include <unit_test_core.h>
 
+#include <concepts>
 #include <cstdint>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -162,6 +165,131 @@ auto is_aligned(void const * address, std::size_t alignment) noexcept -> bool
 
 // a text longer than the buffer of small_vectors::string, so each element owns heap memory
 auto long_text(char letter) -> std::string { return std::string(40u, letter); }
+
+inline constexpr int moved_from_value{-1};
+
+// move only with a throwing move; counts living objects, the move throws when moves_left reaches 0
+struct move_only_throwing
+  {
+  static inline int alive{};
+  static inline int moves_left{unlimited};
+  int value{};
+
+  explicit move_only_throwing(int v) noexcept : value{v} { ++alive; }
+
+  move_only_throwing(move_only_throwing const &) = delete;
+
+  move_only_throwing(move_only_throwing && rh) : value{rh.value}
+    {
+    count_move();
+    rh.value = moved_from_value;
+    ++alive;
+    }
+
+  auto operator=(move_only_throwing const &) -> move_only_throwing & = delete;
+
+  auto operator=(move_only_throwing && rh) -> move_only_throwing &
+    {
+    count_move();
+    value = std::exchange(rh.value, moved_from_value);
+    return *this;
+    }
+
+  ~move_only_throwing() { --alive; }
+
+  static auto reset() noexcept -> void { moves_left = unlimited; }
+
+private:
+  static auto count_move() -> void
+    {
+    if(moves_left == 0)
+      throw std::runtime_error{"move_only_throwing move"};
+    --moves_left;
+    }
+  };
+
+static_assert(std::movable<move_only_throwing>);
+static_assert(not std::is_copy_constructible_v<move_only_throwing>);
+static_assert(not std::is_nothrow_move_constructible_v<move_only_throwing>);
+static_assert(not small_vectors::concepts::is_trivially_relocatable<move_only_throwing>);
+
+static_assert(std::is_swappable_v<small_vectors::small_vector<std::unique_ptr<int>, uint32_t, 4u>>);
+static_assert(std::is_swappable_v<small_vectors::static_vector<std::unique_ptr<int>, 4u>>);
+static_assert(std::is_swappable_v<small_vectors::small_vector<move_only_throwing, uint32_t, 4u>>);
+static_assert(std::is_swappable_v<small_vectors::static_vector<move_only_throwing, 4u>>);
+
+auto value_of(std::unique_ptr<int> const & element) -> int { return element != nullptr ? *element : moved_from_value; }
+
+auto value_of(move_only_throwing const & element) noexcept -> int { return element.value; }
+
+template<typename vector_type>
+auto move_only_values(vector_type const & vec) -> std::vector<int>
+  {
+  std::vector<int> result;
+  for(auto const & element: vec)
+    result.emplace_back(value_of(element));
+  return result;
+  }
+
+template<typename vector_type>
+auto make_move_only(int first, int count) -> vector_type
+  {
+  using element_type = typename vector_type::value_type;
+  vector_type vec;
+  for(int index{}; index != count; ++index)
+    if constexpr(std::same_as<element_type, std::unique_ptr<int>>)
+      vec.emplace_back(std::make_unique<int>(first + index));
+    else
+      vec.emplace_back(first + index);
+  return vec;
+  }
+
+struct swap_sizes
+  {
+  int left;
+  int right;
+  };
+
+// swap of two small_vectors of a move only element in each pair of storages: buffer and buffer, buffer and heap,
+// heap and buffer, heap and heap; the expected values are those of std::vector::swap
+template<typename element_type>
+auto check_move_only_small_vector_swap() -> void
+  {
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<element_type, uint32_t, 4u>;
+  for(auto const [left_count, right_count]: {swap_sizes{2, 3}, swap_sizes{2, 7}, swap_sizes{6, 3}, swap_sizes{6, 9}})
+    {
+    vector_type left{make_move_only<vector_type>(0, left_count)};
+    vector_type right{make_move_only<vector_type>(100, right_count)};
+    left.swap(right);
+    expect(move_only_values(left) == make_values(100, right_count))
+      << "sizes " << left_count << ' ' << right_count << ", size of left " << left.size();
+    expect(move_only_values(right) == make_values(0, left_count))
+      << "sizes " << left_count << ' ' << right_count << ", size of right " << right.size();
+    }
+  }
+
+template<typename element_type>
+auto check_move_only_static_vector_swap() -> void
+  {
+  using namespace boost::ut;
+  using vector_type = small_vectors::static_vector<element_type, 8u>;
+  vector_type left{make_move_only<vector_type>(0, 2)};
+  vector_type right{make_move_only<vector_type>(100, 5)};
+  left.swap(right);
+  expect(move_only_values(left) == make_values(100, 5)) << "size of left " << left.size();
+  expect(move_only_values(right) == make_values(0, 2)) << "size of right " << right.size();
+  }
+
+// growth from the buffer to the heap and from the heap to a larger heap
+template<typename element_type>
+auto check_move_only_growth() -> void
+  {
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<element_type, uint32_t, 4u>;
+  vector_type const vec{make_move_only<vector_type>(0, 20)};
+  expect(move_only_values(vec) == make_values(0, 20)) << "size " << vec.size();
+  }
   }  // namespace
 
 static boost::ut::suite vector_swap_cases = []
@@ -645,6 +773,234 @@ static boost::ut::suite static_vector_assignment_cases = []
     moved_target = std::move(moved_source);
     expect(std::vector<int>(moved_target.begin(), moved_target.end()) == std::vector<int>{1, 2, 3})
       << "move, size " << moved_target.size();
+  };
+};
+
+// an element that can only be moved is relocated by a move, as std::vector does with std::move_if_noexcept; a move
+// that throws leaves every element alive and owned by a vector (basic guarantee)
+static boost::ut::suite vector_move_only_cases = []
+{
+  using namespace boost::ut;
+
+  "move_only_small_vector_swap"_test = []
+  {
+    check_move_only_small_vector_swap<std::unique_ptr<int>>();
+    move_only_throwing::reset();
+    check_move_only_small_vector_swap<move_only_throwing>();
+    expect(move_only_throwing::alive == 0) << "alive after destruction " << move_only_throwing::alive;
+  };
+
+  "move_only_static_vector_swap"_test = []
+  {
+    check_move_only_static_vector_swap<std::unique_ptr<int>>();
+    move_only_throwing::reset();
+    check_move_only_static_vector_swap<move_only_throwing>();
+    expect(move_only_throwing::alive == 0) << "alive after destruction " << move_only_throwing::alive;
+  };
+
+  "move_only_growth"_test = []
+  {
+    check_move_only_growth<std::unique_ptr<int>>();
+    move_only_throwing::reset();
+    check_move_only_growth<move_only_throwing>();
+    expect(move_only_throwing::alive == 0) << "alive after destruction " << move_only_throwing::alive;
+  };
+
+  // 4 elements fill the buffer, so the next one moves them to the heap; 6 elements fill the heap after the growth
+  "move_only_growth_throw_at_each_move"_test = []
+  {
+    using vector_type = small_vectors::small_vector<move_only_throwing, uint32_t, 4u>;
+    for(int const start_count: {4, 6})
+      {
+      bool completed{};
+      for(int throw_at{}; throw_at != 40 and not completed; ++throw_at)
+        {
+        move_only_throwing::reset();
+          {
+          vector_type vec{make_move_only<vector_type>(0, start_count)};
+          while(vec.size() != vec.capacity())
+            vec.emplace_back(int(vec.size()));
+          auto const size_before{vec.size()};
+          move_only_throwing::moves_left = throw_at;
+          try
+            {
+            vec.emplace_back(1000);
+            completed = true;
+            }
+          catch(std::runtime_error const &)
+            {
+            }
+          move_only_throwing::reset();
+          expect(move_only_throwing::alive == int(vec.size()))
+            << "start " << start_count << ", throw at " << throw_at << ", alive " << move_only_throwing::alive
+            << ", size " << vec.size();
+          if(completed)
+            {
+            std::vector<int> expected{make_values(0, int(size_before))};
+            expected.emplace_back(1000);
+            expect(move_only_values(vec) == expected) << "completed, size " << vec.size();
+            }
+          else
+            expect(vec.size() == size_before) << "start " << start_count << ", throw at " << throw_at << ", size "
+                                              << vec.size() << " expected " << size_before;
+          }
+        expect(move_only_throwing::alive == 0)
+          << "throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
+        }
+      expect(completed) << "start " << start_count << ": the growth did not complete with 40 allowed moves";
+      }
+  };
+
+  "move_only_move_construction_and_assignment"_test = []
+  {
+    using small_type = small_vectors::small_vector<move_only_throwing, uint32_t, 4u>;
+    using static_type = small_vectors::static_vector<move_only_throwing, 4u>;
+    move_only_throwing::reset();
+      {
+      small_type small_source{make_move_only<small_type>(0, 3)};
+      small_type const small_target{std::move(small_source)};
+      expect(move_only_values(small_target) == make_values(0, 3)) << "small_vector, size " << small_target.size();
+      small_type small_assigned{make_move_only<small_type>(100, 2)};
+      small_assigned = make_move_only<small_type>(10, 3);
+      expect(move_only_values(small_assigned) == make_values(10, 3))
+        << "small_vector assignment, size " << small_assigned.size();
+
+      static_type static_source{make_move_only<static_type>(0, 3)};
+      static_type const static_target{std::move(static_source)};
+      expect(move_only_values(static_target) == make_values(0, 3)) << "static_vector, size " << static_target.size();
+      static_type static_assigned{make_move_only<static_type>(100, 2)};
+      static_assigned = make_move_only<static_type>(10, 3);
+      expect(move_only_values(static_assigned) == make_values(10, 3))
+        << "static_vector assignment, size " << static_assigned.size();
+
+      auto const sizes_sum{
+        small_source.size() + small_target.size() + small_assigned.size() + static_source.size() + static_target.size()
+        + static_assigned.size()
+      };
+      expect(move_only_throwing::alive == int(sizes_sum))
+        << "alive " << move_only_throwing::alive << " expected " << sizes_sum;
+      }
+    expect(move_only_throwing::alive == 0) << "alive after destruction " << move_only_throwing::alive;
+  };
+
+  "move_only_move_construction_throw_at_each_move"_test = []
+  {
+    using small_type = small_vectors::small_vector<move_only_throwing, uint32_t, 4u>;
+    using static_type = small_vectors::static_vector<move_only_throwing, 4u>;
+    for(int throw_at{}; throw_at != 3; ++throw_at)
+      {
+      move_only_throwing::reset();
+        {
+        small_type small_source{make_move_only<small_type>(0, 3)};
+        static_type static_source{make_move_only<static_type>(0, 3)};
+        move_only_throwing::moves_left = throw_at;
+        expect(throws<std::runtime_error>([&small_source] { small_type const target{std::move(small_source)}; }))
+          << "small_vector, throw at " << throw_at << ": no exception";
+        move_only_throwing::moves_left = throw_at;
+        expect(throws<std::runtime_error>([&static_source] { static_type const target{std::move(static_source)}; }))
+          << "static_vector, throw at " << throw_at << ": no exception";
+        move_only_throwing::reset();
+        expect(small_source.size() == 3u and static_source.size() == 3u)
+          << "throw at " << throw_at << ", sizes " << small_source.size() << ' ' << static_source.size();
+        expect(move_only_throwing::alive == 6) << "throw at " << throw_at << ", alive " << move_only_throwing::alive;
+        }
+      expect(move_only_throwing::alive == 0)
+        << "throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
+      }
+  };
+
+  "move_only_move_assignment_throw_at_each_move"_test = []
+  {
+    using small_type = small_vectors::small_vector<move_only_throwing, uint32_t, 4u>;
+    using static_type = small_vectors::static_vector<move_only_throwing, 4u>;
+    for(int throw_at{}; throw_at != 3; ++throw_at)
+      {
+      move_only_throwing::reset();
+        {
+        small_type small_target{make_move_only<small_type>(100, 2)};
+        small_type small_source{make_move_only<small_type>(0, 3)};
+        static_type static_target{make_move_only<static_type>(100, 2)};
+        static_type static_source{make_move_only<static_type>(0, 3)};
+        move_only_throwing::moves_left = throw_at;
+        expect(throws<std::runtime_error>([&small_target, &small_source] { small_target = std::move(small_source); }))
+          << "small_vector, throw at " << throw_at << ": no exception";
+        move_only_throwing::moves_left = throw_at;
+        expect(
+          throws<std::runtime_error>([&static_target, &static_source] { static_target = std::move(static_source); })
+        ) << "static_vector, throw at "
+          << throw_at << ": no exception";
+        move_only_throwing::reset();
+        auto const sizes_sum{small_target.size() + small_source.size() + static_target.size() + static_source.size()};
+        expect(move_only_throwing::alive == int(sizes_sum))
+          << "throw at " << throw_at << ", alive " << move_only_throwing::alive << " expected " << sizes_sum;
+        }
+      expect(move_only_throwing::alive == 0)
+        << "throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
+      }
+  };
+
+  "move_only_swap_throw_at_each_move"_test = []
+  {
+    using small_type = small_vectors::small_vector<move_only_throwing, uint32_t, 4u>;
+    using static_type = small_vectors::static_vector<move_only_throwing, 8u>;
+    for(auto const [left_count, right_count]: {swap_sizes{2, 3}, swap_sizes{2, 7}, swap_sizes{6, 3}})
+      {
+      bool completed{};
+      for(int throw_at{}; throw_at != 40 and not completed; ++throw_at)
+        {
+        move_only_throwing::reset();
+          {
+          small_type left{make_move_only<small_type>(0, left_count)};
+          small_type right{make_move_only<small_type>(100, right_count)};
+          move_only_throwing::moves_left = throw_at;
+          try
+            {
+            left.swap(right);
+            completed = true;
+            }
+          catch(std::runtime_error const &)
+            {
+            }
+          move_only_throwing::reset();
+          expect(move_only_throwing::alive == int(left.size() + right.size()))
+            << "sizes " << left_count << ' ' << right_count << ", throw at " << throw_at << ", alive "
+            << move_only_throwing::alive << ", sizes after " << left.size() << ' ' << right.size();
+          if(completed)
+            {
+            expect(move_only_values(left) == make_values(100, right_count)) << "completed, size " << left.size();
+            expect(move_only_values(right) == make_values(0, left_count)) << "completed, size " << right.size();
+            }
+          }
+        expect(move_only_throwing::alive == 0)
+          << "throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
+        }
+      expect(completed) << "sizes " << left_count << ' ' << right_count << ": the swap did not complete";
+      }
+
+    bool completed{};
+    for(int throw_at{}; throw_at != 40 and not completed; ++throw_at)
+      {
+      move_only_throwing::reset();
+        {
+        static_type left{make_move_only<static_type>(0, 2)};
+        static_type right{make_move_only<static_type>(100, 5)};
+        move_only_throwing::moves_left = throw_at;
+        try
+          {
+          left.swap(right);
+          completed = true;
+          }
+        catch(std::runtime_error const &)
+          {
+          }
+        move_only_throwing::reset();
+        expect(move_only_throwing::alive == int(left.size() + right.size()))
+          << "static_vector, throw at " << throw_at << ", alive " << move_only_throwing::alive;
+        }
+      expect(move_only_throwing::alive == 0)
+        << "static_vector, throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
+      }
+    expect(completed) << "static_vector: the swap did not complete";
   };
 };
 

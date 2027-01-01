@@ -257,7 +257,7 @@ struct static_vector_storage
     }
 
   constexpr void swap(static_vector_storage & rh) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
-    requires std::copyable<value_type>
+    requires std::movable<value_type>
     {
     uninitialized_uneven_range_swap(data(), size_, rh.data(), rh.size_);
     std::swap(size_, rh.size_);
@@ -746,7 +746,7 @@ struct small_vector_storage
     }
 
   constexpr void swap(small_vector_storage & rh) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
-    requires std::copyable<value_type>
+    requires std::movable<value_type>
     {
     constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
     int32_t const swap_case = ((active_ == dynamic) << 1) | (rh.active_ == dynamic);

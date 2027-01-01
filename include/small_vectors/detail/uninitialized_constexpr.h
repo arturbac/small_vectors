@@ -492,6 +492,26 @@ inline constexpr void uninitialized_relocate_n(InputIterator first, size_type co
     }
   }
 
+///\brief relocation of a type without a nothrow relocation: a copyable type is copied, so a throw leaves the sources
+/// unchanged (strong guarantee); a move only type is moved, so a throw leaves valid moved-from sources (basic
+/// guarantee), as std::vector does with std::move_if_noexcept
+template<concepts::iterator InputIterator, std::integral size_type, concepts::forward_iterator ForwardIterator>
+inline constexpr void
+  uninitialized_relocate_with_copy_n(InputIterator first, size_type count, ForwardIterator result) noexcept(
+    move_if_noexcept_cond<iterator_value_type_t<InputIterator>>
+      ? std::is_nothrow_move_constructible_v<iterator_value_type_t<InputIterator>>
+      : std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>
+  )
+  {
+  using value_type = iterator_value_type_t<InputIterator>;
+  if constexpr(move_if_noexcept_cond<value_type>)
+    uninitialized_move_n(first, count, result);
+  else
+    uninitialized_copy_n(first, count, result);
+  if constexpr(!std::is_trivially_destructible_v<value_type>)
+    destroy_range(first, size_type(0u), count);
+  }
+
 template<concepts::iterator InputIterator, std::integral size_type, concepts::forward_iterator ForwardIterator>
 inline constexpr void uninitialized_relocate_if_noexcept_n(
   InputIterator first, size_type count, ForwardIterator result
@@ -504,22 +524,7 @@ inline constexpr void uninitialized_relocate_if_noexcept_n(
   if constexpr(use_nothrow)
     uninitialized_relocate_n(first, count, result);
   else
-    {
-    uninitialized_copy_n(first, count, result);
-    if constexpr(!std::is_trivially_destructible_v<value_type>)
-      destroy_range(first, size_type(0u), count);
-    }
-  }
-
-template<concepts::iterator InputIterator, std::integral size_type, concepts::forward_iterator ForwardIterator>
-inline constexpr void uninitialized_relocate_with_copy_n(
-  InputIterator first, size_type count, ForwardIterator result
-) noexcept(std::is_nothrow_copy_constructible_v<iterator_value_type_t<InputIterator>>)
-  {
-  using value_type = iterator_value_type_t<InputIterator>;
-  uninitialized_copy_n(first, count, result);
-  if constexpr(!std::is_trivially_destructible_v<value_type>)
-    destroy_range(first, size_type(0u), count);
+    uninitialized_relocate_with_copy_n(first, count, result);
   }
 
 template<concepts::forward_iterator iterator, std::integral size_type>

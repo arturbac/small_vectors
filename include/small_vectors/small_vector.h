@@ -377,6 +377,7 @@ small_vector : public conditional_trivial_reloc_base<V>
   inline constexpr auto shrink_to_fit() -> vector_outcome_e { return detail::shrink_to_fit(*this); }
 
   inline constexpr void swap(small_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+    requires std::movable<value_type>
     { storage_.swap(b.storage_); }
   };
 
