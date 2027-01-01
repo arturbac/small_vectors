@@ -124,6 +124,7 @@ add_unittest(unaligned_ut)
 target_compile_options(unaligned_ut PRIVATE -Wno-float-equal)
 
 add_unittest(uninitialized_constexpr_ut)
+add_unittest(exceptdecl_ut)
 add_unittest(static_vector_ut)
 target_compile_options(static_vector_ut PRIVATE -Wno-float-equal)
 

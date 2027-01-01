@@ -2,6 +2,8 @@
 #include <small_vectors/concepts/concepts.h>
 #include <small_vectors/detail/uninitialized_constexpr.h>
 #include <small_vectors/detail/vector_storage.h>
+#include <small_vectors/exceptdecl/nothrow_emplace.h>
+#include <small_vectors/exceptdecl/nothrow_insert.h>
 #include <small_vectors/utils/enum_support.h>
 #include <memory>
 #include <new>
@@ -586,12 +588,10 @@ template<typename vector_type, concepts::random_access_iterator source_iterator>
   }
 inline constexpr vector_outcome_e insert(
   vector_type & vec, typename vector_type::const_iterator citpos, source_iterator itbeg, source_iterator itend
-) noexcept(concepts::
-             is_nothrow_move_constr_and_constr_v<
-               typename vector_type::value_type,
-               std::iter_reference_t<source_iterator>>)
+) noexcept(exceptdecl::nothrow_insert<typename vector_type::value_type, std::iter_reference_t<source_iterator>>)
   {
-  // new elements are constructed from *iterator, a copy for an lvalue iterator and a move for std::move_iterator
+  // new elements are constructed from *iterator, a copy for an lvalue iterator and a move for std::move_iterator;
+  // the reallocation only constructs, the free space path also assigns (noexcept above)
   constexpr bool use_nothrow = concepts::
     is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, std::iter_reference_t<source_iterator>>;
 
@@ -747,7 +747,7 @@ inline constexpr void emplace_unchecked_impl(
   internal_data_context_t<vector_type> const & my,
   typename vector_type::const_iterator citpos,
   Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
   using value_type = typename vector_type::value_type;
   using size_type = typename vector_type::size_type;
@@ -783,7 +783,7 @@ template<typename vector_type, typename... Args>
   requires emplace_constraints<vector_type, Args...>
 inline constexpr void emplace_unchecked(
   vector_type & vec, typename vector_type::const_iterator citpos, Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
   internal_data_context_t const my{vec};
   emplace_unchecked_impl(vec, my, citpos, std::forward<Args>(args)...);
@@ -794,8 +794,9 @@ template<typename vector_type, typename... Args>
   requires emplace_constraints<vector_type, Args...>
 inline constexpr vector_outcome_e emplace(
   vector_type & vec, typename vector_type::const_iterator citpos, Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
+  // the reallocation only constructs, the free space path also move assigns (noexcept above)
   constexpr bool use_nothrow = concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>;
 
   using size_type = typename vector_type::size_type;

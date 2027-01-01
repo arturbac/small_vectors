@@ -9,6 +9,7 @@
 #endif
 
 #include <unit_test_core.h>
+#include <exceptdecl_test_types.h>
 // #include <small_vectors/detail/gdb_pretty_printer.h>
 #include <iostream>
 #include <vector>
@@ -2946,6 +2947,123 @@ static boost::ut::suite small_vector_insert_noexcept = []
   "insert_noexcept_dynamic"_test
     = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
 };
+
+// regression: insert from iterators and emplace in the free space assign the elements that they shift, while their
+// noexcept came only from the construction, a throwing assignment ended the program
+static boost::ut::suite small_vector_insert_assign_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = exceptdecl_test_types::counted_throwing_assign_t;
+
+  auto check{
+    []<typename vector_type>(std::type_identity<vector_type>)
+    {
+      element_type::assignments_left = 1'000'000;
+      std::array<element_type, 4> source{};
+      vector_type vec;
+      // the free space for all cases, the reallocation does not assign
+      vec.reserve(16u);
+      int const alive_outside{element_type::alive};
+      auto refill{[&vec](int count)
+                  {
+                    vec.clear();
+                    for(int index{}; index != count; ++index)
+                      vec.emplace_back();
+                  }};
+
+      // fewer new elements than the elements behind the position: std::move_backward throws
+      refill(4);
+      element_type::assignments_left = 0;
+      expect(
+        throws<std::runtime_error>([&vec, &source]
+                                   { vec.insert(vec.begin(), source.begin(), std::next(source.begin(), 2)); })
+      ) << "insert of 2 before 4, buffered capacity "
+        << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "insert of 2 before 4, alive " << element_type::alive << " size " << vec.size();
+
+      // more new elements than the elements behind the position: std::copy throws
+      element_type::assignments_left = 1'000'000;
+      refill(2);
+      element_type::assignments_left = 0;
+      expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.begin(), source.begin(), source.end()); }))
+        << "insert of 4 before 2, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "insert of 4 before 2, alive " << element_type::alive << " size " << vec.size();
+
+      // emplace before elements: std::move_backward throws
+      element_type::assignments_left = 1'000'000;
+      refill(4);
+      element_type::assignments_left = 0;
+      expect(throws<std::runtime_error>([&vec] { vec.emplace(vec.begin()); }))
+        << "emplace before 4, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "emplace before 4, alive " << element_type::alive << " size " << vec.size();
+      element_type::assignments_left = 1'000'000;
+    }
+  };
+
+  "insert_assign_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "insert_assign_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// noexcept of detail::insert, detail::emplace and detail::emplace_unchecked: inside the domain (every operation
+// noexcept) and outside it (one test type per operation of the condition that can throw)
+namespace insert_assign_noexcept_types
+  {
+template<typename element_type>
+using vector_t = small_vectors::small_vector<element_type, uint32_t, 16u>;
+
+template<typename element_type, typename source_iterator>
+inline constexpr bool insert_noexcept = noexcept(small_vectors::detail::insert(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<source_iterator>(),
+  std::declval<source_iterator>()
+));
+
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_noexcept = noexcept(small_vectors::detail::emplace(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<Args>()...
+));
+
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_unchecked_noexcept = noexcept(small_vectors::detail::emplace_unchecked(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<Args>()...
+));
+
+using namespace exceptdecl_test_types;
+
+static_assert(insert_noexcept<int, int *>);
+static_assert(insert_noexcept<int, std::move_iterator<int *>>);
+static_assert(insert_noexcept<throwing_copy_assign_t, std::move_iterator<throwing_copy_assign_t *>>);
+static_assert(not insert_noexcept<throwing_copy_assign_t, throwing_copy_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_assign_t, throwing_move_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_t, throwing_move_t *>);
+static_assert(not insert_noexcept<counted_throwing_assign_t, counted_throwing_assign_t *>);
+static_assert(not insert_noexcept<counted_throwing_assign_t, std::move_iterator<counted_throwing_assign_t *>>);
+
+static_assert(emplace_noexcept<int, int>);
+static_assert(emplace_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_t>);
+static_assert(not emplace_noexcept<throwing_from_int_t, int>);
+static_assert(not emplace_noexcept<counted_throwing_assign_t>);
+
+static_assert(emplace_unchecked_noexcept<int, int>);
+static_assert(emplace_unchecked_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_from_int_t, int>);
+static_assert(not emplace_unchecked_noexcept<counted_throwing_assign_t>);
+  }  // namespace insert_assign_noexcept_types
 
 // regression: swap of a buffered vector with a dynamic one copied the elements without destroying the originals,
 // and a throwing copy lost the dynamic storage and left the old size at an empty buffer

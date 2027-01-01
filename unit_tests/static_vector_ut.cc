@@ -6,6 +6,7 @@
 #define DISABLE_CONSTEVAL_TESTING
 #endif
 #include <unit_test_core.h>
+#include <exceptdecl_test_types.h>
 
 #include <atomic>
 #include <vector>
@@ -14,6 +15,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <array>
+#include <iterator>
 #include <iostream>
 
 //____________________________________________________________________________//
@@ -1002,6 +1004,74 @@ static boost::ut::suite static_vector_insert_noexcept = []
       << "insert at end";
     expect(vec.size() == 2u) << "insert at end, size " << vec.size();
     expect(element_type::alive == alive_before) << "insert at end, alive " << element_type::alive;
+  };
+};
+
+// regression: insert from iterators and emplace in the free space assign the elements that they shift, while their
+// noexcept came only from the construction, a throwing assignment ended the program
+namespace static_insert_assign_noexcept_types
+  {
+using namespace exceptdecl_test_types;
+
+template<typename element_type>
+using vector_t = small_vectors::static_vector<element_type, 16>;
+
+template<typename element_type, typename source_iterator>
+inline constexpr bool insert_noexcept = noexcept(std::declval<vector_t<element_type> &>().insert(
+  std::declval<typename vector_t<element_type>::iterator>(),
+  std::declval<source_iterator>(),
+  std::declval<source_iterator>()
+));
+
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_noexcept = noexcept(std::declval<vector_t<element_type> &>().emplace(
+  std::declval<typename vector_t<element_type>::iterator>(), std::declval<Args>()...
+));
+
+static_assert(insert_noexcept<int, int *>);
+static_assert(insert_noexcept<throwing_copy_assign_t, std::move_iterator<throwing_copy_assign_t *>>);
+static_assert(not insert_noexcept<throwing_copy_assign_t, throwing_copy_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_assign_t, throwing_move_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_t, throwing_move_t *>);
+
+static_assert(emplace_noexcept<int, int>);
+static_assert(emplace_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_t>);
+static_assert(not emplace_noexcept<throwing_from_int_t, int>);
+  }  // namespace static_insert_assign_noexcept_types
+
+static boost::ut::suite static_vector_insert_assign_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = exceptdecl_test_types::counted_throwing_assign_t;
+  using vector_type = small_vectors::static_vector<element_type, 16>;
+
+  "static_vector_insert_assign_noexcept"_test = []
+  {
+    element_type::assignments_left = 1'000'000;
+    std::array<element_type, 4> source{};
+    vector_type vec;
+    vec.emplace_back();
+    vec.emplace_back();
+    vec.emplace_back();
+    vec.emplace_back();
+    int const alive_outside{element_type::alive - static_cast<int>(vec.size())};
+
+    // fewer new elements than the elements behind the position: std::move_backward throws
+    element_type::assignments_left = 0;
+    expect(
+      throws<std::runtime_error>([&vec, &source]
+                                 { vec.insert(vec.begin(), source.begin(), std::next(source.begin(), 2)); })
+    ) << "insert of 2 before 4";
+    expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+      << "insert of 2 before 4, alive " << element_type::alive << " size " << vec.size();
+
+    // emplace before elements: std::move_backward throws
+    expect(throws<std::runtime_error>([&vec] { vec.emplace(vec.begin()); })) << "emplace before elements";
+    expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+      << "emplace before elements, alive " << element_type::alive << " size " << vec.size();
+    element_type::assignments_left = 1'000'000;
   };
 };
 
