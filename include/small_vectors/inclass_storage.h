@@ -231,12 +231,10 @@ public:
     {
     if(this != &other)
       {
-      if constexpr(not std::is_trivially_destructible_v<value_type>)
-        std::destroy_at(ptr());
-      if constexpr(std::is_trivially_move_assignable_v<value_type>)
+      if constexpr(std::is_trivially_move_assignable_v<value_type> and std::is_trivially_destructible_v<value_type>)
         store_ = other.store_;
       else
-        std::construct_at(ptr(), std::move(*other.ptr()));
+        *ptr() = std::move(*other.ptr());
       }
     return *this;
     }

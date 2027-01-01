@@ -3,6 +3,7 @@
 #include <small_vectors/stream/basic_string.h>
 
 #include <unit_test_core.h>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #ifdef __clang__
@@ -255,6 +256,110 @@ static suite<"inclass_forward__struct"> inclass_forward_struct = []
     moved = std::move(original);
     expect(eq(test_text, moved->content));
     expect(eq(0x55aaff, moved->integral));
+  };
+};
+
+struct lifetime_counter
+  {
+  int constructed;
+  int destroyed;
+
+  [[nodiscard]]
+  constexpr auto alive() const noexcept -> int
+    { return constructed - destroyed; }
+  };
+
+struct throwing_move_counted
+  {
+  int value;
+  bool throw_on_move;
+  lifetime_counter * counter;
+
+  throwing_move_counted(
+    int v, bool should_throw, lifetime_counter & c [[clang::lifetimebound]]
+  ) :
+      value{v},
+      throw_on_move{should_throw},
+      counter{&c}
+    { ++counter->constructed; }
+
+  throwing_move_counted(throwing_move_counted && other) :
+      value{other.value},
+      throw_on_move{other.throw_on_move},
+      counter{other.counter}
+    {
+    if(other.throw_on_move)
+      throw std::runtime_error{"move construction"};
+    ++counter->constructed;
+    }
+
+  auto operator=(throwing_move_counted && other) -> throwing_move_counted &
+    {
+    if(other.throw_on_move)
+      throw std::runtime_error{"move assignment"};
+    value = other.value;
+    return *this;
+    }
+
+  ~throwing_move_counted() { ++counter->destroyed; }
+  };
+
+struct trivial_assign_counted
+  {
+  int value;
+  lifetime_counter * counter;
+
+  trivial_assign_counted(
+    int v, lifetime_counter & c [[clang::lifetimebound]]
+  ) noexcept :
+      value{v},
+      counter{&c}
+    { ++counter->constructed; }
+
+  trivial_assign_counted(trivial_assign_counted const & other) noexcept : value{other.value}, counter{other.counter}
+    { ++counter->constructed; }
+
+  auto operator=(trivial_assign_counted const &) noexcept -> trivial_assign_counted & = default;
+  auto operator=(trivial_assign_counted &&) noexcept -> trivial_assign_counted & = default;
+
+  ~trivial_assign_counted() { ++counter->destroyed; }
+  };
+
+static_assert(std::is_trivially_move_assignable_v<trivial_assign_counted>);
+static_assert(not std::is_trivially_destructible_v<trivial_assign_counted>);
+
+static suite<"inclass_store_move_assignment_lifetime"> inclass_store_move_assignment_lifetime = []
+{
+  "throwing_move_assignment_keeps_target_alive"_test = []
+  {
+    using store_type = inclass_store_t<throwing_move_counted>;
+    lifetime_counter counter{};
+      {
+      store_type target{1, false, counter};
+      store_type source{2, true, counter};
+      expect(throws<std::runtime_error>([&target, &source] { target = std::move(source); }))
+        << "move assignment throws";
+      expect(counter.alive() == 2) << "alive after exception " << counter.alive() << " constructed "
+                                   << counter.constructed << " destroyed " << counter.destroyed;
+      }
+    expect(counter.destroyed == counter.constructed)
+      << "constructed " << counter.constructed << " destroyed " << counter.destroyed;
+  };
+
+  "trivial_move_assignment_destroys_once"_test = []
+  {
+    using store_type = inclass_store_t<trivial_assign_counted>;
+    lifetime_counter counter{};
+      {
+      store_type target{1, counter};
+      store_type source{2, counter};
+      target = std::move(source);
+      expect(target->value == 2) << "value after move assignment " << target->value;
+      expect(counter.alive() == 2) << "alive after move assignment " << counter.alive() << " constructed "
+                                   << counter.constructed << " destroyed " << counter.destroyed;
+      }
+    expect(counter.destroyed == counter.constructed)
+      << "constructed " << counter.constructed << " destroyed " << counter.destroyed;
   };
 };
 
