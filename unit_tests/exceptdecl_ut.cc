@@ -4,7 +4,6 @@
 #include <small_vectors/exceptdecl/nothrow_compare.h>
 #include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
 #include <small_vectors/exceptdecl/nothrow_equality_comparable_with.h>
-#include <small_vectors/exceptdecl/nothrow_move_default_constructible.h>
 #include <small_vectors/exceptdecl/nothrow_range_swappable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
@@ -52,8 +51,6 @@ static_assert(exceptdecl::nothrow_relocatable_or_copyable<throwing_move_t>);
 static_assert(exceptdecl::nothrow_relocatable_or_copyable<throwing_copy_t>);
 static_assert(exceptdecl::nothrow_range_swappable<int>);
 static_assert(exceptdecl::nothrow_range_swappable<throwing_copy_t>);
-static_assert(exceptdecl::nothrow_move_default_constructible<int>);
-static_assert(exceptdecl::nothrow_move_default_constructible<throwing_copy_t>);
 static_assert(exceptdecl::nothrow_relocatable_default_constructible<int>);
 static_assert(exceptdecl::nothrow_relocatable_default_constructible<relocatable_throwing_move_t>);
 static_assert(exceptdecl::nothrow_emplace_back_relocate<int, int>);
@@ -82,9 +79,6 @@ static_assert(not exceptdecl::nothrow_range_swappable<throwing_move_t>);
 static_assert(not exceptdecl::nothrow_range_swappable<throwing_swap_t>);
 // the move throws although the type is declared trivially relocatable, because the common part is swapped
 static_assert(not exceptdecl::nothrow_range_swappable<relocatable_throwing_move_t>);
-static_assert(not exceptdecl::nothrow_move_default_constructible<throwing_move_t>);
-static_assert(not exceptdecl::nothrow_move_default_constructible<throwing_default_t>);
-static_assert(not exceptdecl::nothrow_move_default_constructible<relocatable_throwing_move_t>);
 static_assert(not exceptdecl::nothrow_relocatable_default_constructible<throwing_move_t>);
 static_assert(not exceptdecl::nothrow_relocatable_default_constructible<throwing_default_t>);
 static_assert(not exceptdecl::nothrow_emplace_back_relocate<throwing_from_int_t, int>);
@@ -266,8 +260,10 @@ consteval auto adapter_compare_noexcept() -> bool
 
 static_assert(small_vector_noexcept_move<throwing_copy_t>());
 static_assert(small_vector_noexcept_move<relocatable_throwing_move_t>());
-static_assert(not std::is_nothrow_move_constructible_v<small_vector_t<throwing_move_t>>);
-static_assert(not std::is_nothrow_move_constructible_v<static_vector_t<throwing_move_t>>);
+// the throwing move is replaced by the copy, which does not throw
+static_assert(small_vector_noexcept_move<throwing_move_t>());
+static_assert(not std::is_nothrow_move_constructible_v<small_vector_t<throwing_move_and_copy_t>>);
+static_assert(not std::is_nothrow_move_constructible_v<static_vector_t<throwing_move_and_copy_t>>);
 
 static_assert(small_vector_noexcept_move_assign<throwing_move_t>());
 static_assert(small_vector_noexcept_move_assign<throwing_copy_t>());
@@ -287,6 +283,7 @@ static_assert(not any_resize_noexcept<throwing_move_t>());
 static_assert(not any_resize_noexcept<throwing_default_t>());
 
 static_assert(default_append_context_noexcept<throwing_copy_t>());
+static_assert(default_append_context_noexcept<relocatable_throwing_move_t>());
 static_assert(not default_append_context_noexcept<throwing_move_t>());
 static_assert(not default_append_context_noexcept<throwing_default_t>());
 
@@ -327,5 +324,45 @@ struct strong_tag
 
 static_assert(not noexcept(std::declval<small_vectors::utils::strong_function<strong_tag, int(int)> const &>()(1)));
   }  // namespace
+
+// the move construction of a vector with the elements in the buffer copies them, because the move of the element
+// throws; the copy does not throw, so the noexcept move construction keeps the values and does not end the program
+static boost::ut::suite vector_move_throwing_move = []
+{
+  using namespace boost::ut;
+  using element_type = exceptdecl_test_types::counted_throwing_move_t;
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               static_assert(std::is_nothrow_move_constructible_v<vector_type>);
+               int const alive_outside{element_type::alive};
+                 {
+                 vector_type source;
+                 // small_vector::resize reports an error by an exception, static_vector::resize by the result
+                 if constexpr(std::is_void_v<decltype(source.resize(3u))>)
+                   source.resize(3u);
+                 else
+                   expect(source.resize(3u) == small_vectors::vector_outcome_e::no_error) << "resize";
+                 int next_value{};
+                 for(element_type & element: source)
+                   element.value = ++next_value;
+
+                 vector_type const target{std::move(source)};
+                 expect(target.size() == 3u) << "size " << target.size();
+                 int expected_value{};
+                 for(element_type const & element: target)
+                   expect(element.value == ++expected_value)
+                     << "value " << element.value << " expected " << expected_value;
+                 // the source is empty after the move, only the elements of the target live
+                 expect(element_type::alive == alive_outside + 3) << "alive " << element_type::alive;
+                 }
+               expect(element_type::alive == alive_outside) << "alive after the scope " << element_type::alive;
+             }};
+
+  "small_vector_move_throwing_move_buffered"_test
+    = [&check] { check(std::type_identity<small_vector_t<element_type>>{}); };
+
+  "static_vector_move_throwing_move"_test = [&check] { check(std::type_identity<static_vector_t<element_type>>{}); };
+};
 
 auto main() -> int { return boost::ut::cfg<>.run(); }

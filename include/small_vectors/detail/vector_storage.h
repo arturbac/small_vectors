@@ -190,9 +190,10 @@ struct static_vector_storage
   inline constexpr auto context() noexcept [[clang::lifetimebound]] -> storage_context_type
     { return storage_context_type{data_.data(), buffered_capacity}; }
 
-  // a relocation by memory does not call the move constructor, so it does not throw, as in assign_move
+  // a relocation by memory does not call the move constructor, so it does not throw, and without it the elements are
+  // copied, which does not throw for a nothrow copy, as in assign_move
   inline constexpr void
-    construct_move(static_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
+    construct_move(static_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::move_constructible<value_type>
     {
     constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
@@ -668,8 +669,10 @@ struct small_vector_storage
 
   inline constexpr small_vector_storage() noexcept : active_{buffered}, size_{} {}
 
-  // a relocation by memory does not call the move constructor, so it does not throw, as in assign_move
-  inline constexpr void construct_move(small_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
+  // a relocation by memory does not call the move constructor, so it does not throw, and without it the elements are
+  // copied, which does not throw for a nothrow copy, as in assign_move
+  inline constexpr void
+    construct_move(small_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::move_constructible<value_type>
     {
     constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;

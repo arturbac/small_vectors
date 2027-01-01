@@ -133,7 +133,7 @@ small_vector : public conditional_trivial_reloc_base<V>
     detail::handle_error(res);
     }
 
-  constexpr small_vector(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
+  constexpr small_vector(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
     }

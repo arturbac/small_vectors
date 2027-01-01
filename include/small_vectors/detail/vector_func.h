@@ -6,7 +6,6 @@
 #include <small_vectors/exceptdecl/nothrow_emplace_back.h>
 #include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
 #include <small_vectors/exceptdecl/nothrow_insert.h>
-#include <small_vectors/exceptdecl/nothrow_move_default_constructible.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
 #include <small_vectors/utils/enum_support.h>
@@ -958,7 +957,7 @@ concept vector_with_move_and_default_constructible_value_type = requires {
 template<vector_with_move_and_default_constructible_value_type vector_type>
 inline constexpr auto default_append(
   vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type count
-) noexcept(exceptdecl::nothrow_move_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
   using size_type = typename vector_type::size_type;

@@ -197,6 +197,27 @@ struct counted_throwing_from_int_t
 
   ~counted_throwing_from_int_t() { --alive; }
   };
+
+// run time tests: the move construction always throws, the copy construction and all other operations are noexcept
+struct counted_throwing_move_t
+  {
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  counted_throwing_move_t() noexcept { ++alive; }
+
+  counted_throwing_move_t(counted_throwing_move_t const & rh) noexcept : value{rh.value} { ++alive; }
+
+  [[noreturn]]
+  counted_throwing_move_t(counted_throwing_move_t &&)
+    { throw std::runtime_error{"counted_throwing_move_t"}; }
+
+  auto operator=(counted_throwing_move_t const &) noexcept -> counted_throwing_move_t & = default;
+  auto operator=(counted_throwing_move_t &&) noexcept -> counted_throwing_move_t & = default;
+
+  ~counted_throwing_move_t() { --alive; }
+  };
   }  // namespace exceptdecl_test_types
 
 // adapter_iterator takes every member type from std::iterator_traits, also iterator_concept, which the primary template

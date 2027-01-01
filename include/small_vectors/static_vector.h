@@ -106,7 +106,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
+  constexpr static_vector(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires(std::move_constructible<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
