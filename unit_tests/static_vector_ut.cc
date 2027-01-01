@@ -1039,6 +1039,19 @@ static_assert(emplace_noexcept<throwing_copy_assign_t>);
 static_assert(not emplace_noexcept<throwing_move_assign_t>);
 static_assert(not emplace_noexcept<throwing_move_t>);
 static_assert(not emplace_noexcept<throwing_from_int_t, int>);
+
+// the unchecked emplace was always noexcept, whatever the element
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_unchecked_noexcept
+  = noexcept(std::declval<vector_t<element_type> &>().template emplace<small_vectors::vector_tune_e::unchecked>(
+    std::declval<typename vector_t<element_type>::iterator>(), std::declval<Args>()...
+  ));
+
+static_assert(emplace_unchecked_noexcept<int, int>);
+static_assert(emplace_unchecked_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_from_int_t, int>);
   }  // namespace static_insert_assign_noexcept_types
 
 static boost::ut::suite static_vector_insert_assign_noexcept = []
@@ -1071,6 +1084,12 @@ static boost::ut::suite static_vector_insert_assign_noexcept = []
     expect(throws<std::runtime_error>([&vec] { vec.emplace(vec.begin()); })) << "emplace before elements";
     expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
       << "emplace before elements, alive " << element_type::alive << " size " << vec.size();
+
+    // unchecked emplace before elements: std::move_backward throws
+    expect(throws<std::runtime_error>([&vec] { vec.emplace<small_vectors::vector_tune_e::unchecked>(vec.begin()); }))
+      << "unchecked emplace before elements";
+    expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+      << "unchecked emplace before elements, alive " << element_type::alive << " size " << vec.size();
     element_type::assignments_left = 1'000'000;
   };
 };
