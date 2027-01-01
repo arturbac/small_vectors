@@ -764,12 +764,15 @@ inline constexpr void emplace_unchecked_impl(
   size_type const old_el_count{udistance<size_type>(itpos, my.end())};
   if(old_el_count != 0)
     {
+    // built before the move, so an argument that refers to an element of this vector is read unchanged; parentheses as
+    // in emplace_back, std::vector<int>(2, 7) is two sevens
+    value_type new_element(std::forward<Args>(args)...);
     size_type uninit_move_pos = nic_sub(old_el_count, 1u);
     detail::uninitialized_move_if_noexcept_n(unext(itpos, uninit_move_pos), 1u, unext(itpos, old_el_count));
     // change size after new element is moved to uninitialized space
     vec.set_size_priv_(nic_sum(my.size(), 1u));
     std::move_backward(itpos, unext(itpos, uninit_move_pos), unext(itpos, nic_sum(uninit_move_pos, 1u)));
-    *itpos = value_type{std::forward<Args>(args)...};
+    *itpos = std::move(new_element);
     }
   else
     {

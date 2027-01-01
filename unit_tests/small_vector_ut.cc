@@ -3525,3 +3525,58 @@ static boost::ut::suite small_vector_adl_derived = []
       << "after growth a pointer into itself points to the old memory";
   };
 };
+
+// regression: emplace before elements in free space built the element with braces, so a std::vector<int> from (2, 7)
+// got the values 2 and 7 instead of two sevens and a std::string from (size_t, char) did not compile; an argument that
+// refers to an element of the same vector was read after the elements behind the position moved
+static boost::ut::suite small_vector_emplace_middle = []
+{
+  using namespace boost::ut;
+
+  "emplace_middle_count_and_value"_test = []
+  {
+    small_vectors::small_vector<std::vector<int>, uint32_t, 0u> vec;
+    vec.reserve(4u);
+    vec.emplace_back(1u, 1);
+    vec.emplace_back(1u, 2);
+    expect(fatal(vec.capacity() > vec.size())) << "free space, capacity " << vec.capacity();
+    vec.emplace(vec.begin(), 2u, 7);
+    expect(fatal(vec.size() == 3u)) << "size " << vec.size();
+    expect(vec[0u] == std::vector<int>(2u, 7))
+      << "new element, size " << vec[0u].size() << " first " << vec[0u].front() << " last " << vec[0u].back();
+    expect(vec[1u] == std::vector<int>(1u, 1) and vec[2u] == std::vector<int>(1u, 2)) << "elements behind it";
+  };
+
+  "emplace_middle_count_and_char"_test = []
+  {
+    small_vectors::small_vector<std::string, uint32_t, 0u> vec;
+    vec.reserve(4u);
+    vec.emplace_back("b");
+    expect(fatal(vec.capacity() > vec.size())) << "free space, capacity " << vec.capacity();
+    vec.emplace(vec.begin(), std::size_t{3u}, 'a');
+    expect(fatal(vec.size() == 2u)) << "size " << vec.size();
+    expect(vec[0u] == std::string(3u, 'a') and vec[1u] == std::string("b")) << "values " << vec[0u] << ' ' << vec[1u];
+  };
+
+  // long texts, so the value is in the memory of the heap and a moved text is empty
+  auto const emplace_own_element = [](uint32_t reserved, uint32_t count, bool full)
+  {
+    small_vectors::small_vector<std::string, uint32_t, 0u> vec;
+    vec.reserve(reserved);
+    std::vector<std::string> expected;
+    for(uint32_t index{}; index != count; ++index)
+      {
+      vec.emplace_back(40u, static_cast<char>('a' + index));
+      expected.emplace_back(40u, static_cast<char>('a' + index));
+      }
+    expect(fatal((vec.size() == vec.capacity()) == full)) << "size " << vec.size() << " capacity " << vec.capacity();
+    expected.insert(expected.begin(), std::string(40u, 'b'));
+    vec.emplace(vec.begin(), vec[1u]);
+    expect(fatal(vec.size() == count + 1u)) << "size " << vec.size();
+    expect(std::ranges::equal(vec, expected)) << "first " << vec[0u] << " second " << vec[1u];
+  };
+
+  "emplace_middle_own_element_free_space"_test = [&emplace_own_element] { emplace_own_element(8u, 3u, false); };
+
+  "emplace_middle_own_element_reallocation"_test = [&emplace_own_element] { emplace_own_element(3u, 3u, true); };
+};

@@ -1216,3 +1216,49 @@ static boost::ut::suite vectors_assignment_noexcept = []
   "small_vector_dynamic_move_assignment_throw"_test
     = [&move_assignment_throw] { move_assignment_throw.template operator()<small_type>(20); };
 };
+
+// regression: emplace before elements built the element with braces, so a std::vector<int> from (2, 7) got the values
+// 2 and 7 instead of two sevens and a std::string from (size_t, char) did not compile; an argument that refers to an
+// element of the same vector was read after the elements behind the position moved
+static boost::ut::suite static_vector_emplace_middle = []
+{
+  using namespace boost::ut;
+  using small_vectors::vector_outcome_e;
+
+  "static_vector_emplace_middle_count_and_value"_test = []
+  {
+    small_vectors::static_vector<std::vector<int>, 4> vec;
+    vec.emplace_back(1u, 1);
+    vec.emplace_back(1u, 2);
+    expect(fatal(vec.emplace(vec.begin(), 2u, 7) == vector_outcome_e::no_error)) << "emplace";
+    expect(fatal(vec.size() == 3u)) << "size " << static_cast<std::size_t>(vec.size());
+    expect(vec[0u] == std::vector<int>(2u, 7))
+      << "new element, size " << vec[0u].size() << " first " << vec[0u].front() << " last " << vec[0u].back();
+    expect(vec[1u] == std::vector<int>(1u, 1) and vec[2u] == std::vector<int>(1u, 2)) << "elements behind it";
+  };
+
+  "static_vector_emplace_middle_count_and_char"_test = []
+  {
+    small_vectors::static_vector<std::string, 4> vec;
+    vec.emplace_back("b");
+    expect(fatal(vec.emplace(vec.begin(), std::size_t{3u}, 'a') == vector_outcome_e::no_error)) << "emplace";
+    expect(fatal(vec.size() == 2u)) << "size " << static_cast<std::size_t>(vec.size());
+    expect(vec[0u] == std::string(3u, 'a') and vec[1u] == std::string("b")) << "values " << vec[0u] << ' ' << vec[1u];
+  };
+
+  // long texts, so the value is in the memory of the heap and a moved text is empty
+  "static_vector_emplace_middle_own_element"_test = []
+  {
+    small_vectors::static_vector<std::string, 8> vec;
+    std::vector<std::string> expected;
+    for(int index{}; index != 3; ++index)
+      {
+      vec.emplace_back(40u, static_cast<char>('a' + index));
+      expected.emplace_back(40u, static_cast<char>('a' + index));
+      }
+    expected.insert(expected.begin(), std::string(40u, 'b'));
+    expect(fatal(vec.emplace(vec.begin(), vec[1u]) == vector_outcome_e::no_error)) << "emplace";
+    expect(fatal(vec.size() == 4u)) << "size " << static_cast<std::size_t>(vec.size());
+    expect(std::ranges::equal(vec, expected)) << "first " << vec[0u] << " second " << vec[1u];
+  };
+};
