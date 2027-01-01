@@ -59,6 +59,28 @@ if(PROJECT_IS_TOP_LEVEL)
     "fetch cxx23_expected through CPM for the unit tests")
 endif()
 
+# Measurement of the test coverage (clang source-based coverage); the preset clang-23-coverage turns it on.
+option(
+  SMALL_VECTORS_COVERAGE
+  "build the unit tests with clang coverage instrumentation and add the target coverage-report"
+  OFF)
+if(PROJECT_IS_TOP_LEVEL)
+  add_feature_info(
+    "SMALL_VECTORS_COVERAGE"
+    SMALL_VECTORS_COVERAGE
+    "build the unit tests with clang coverage instrumentation and add the target coverage-report")
+endif()
+if(SMALL_VECTORS_COVERAGE)
+  if(NOT
+     CMAKE_CXX_COMPILER_ID
+     STREQUAL
+     "Clang")
+    message(FATAL_ERROR "SMALL_VECTORS_COVERAGE needs clang (llvm-cov), the compiler is ${CMAKE_CXX_COMPILER_ID}")
+  endif()
+  add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
+  add_link_options(-fprofile-instr-generate)
+endif()
+
 if(NOT
    DEFINED
    CMAKE_CXX_STANDARD

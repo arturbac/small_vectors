@@ -91,6 +91,19 @@
       ]
     },
     {
+      "name": "clang-23-coverage",
+      "inherits": [
+        "cfg-common",
+        "cfg-ninja",
+        "cfg-c++23"
+      ],
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++-23",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "SMALL_VECTORS_COVERAGE": "ON"
+      }
+    },
+    {
       "name": "clang-22-libc++release-asan",
       "inherits": [
         "clang-22-release",
@@ -156,6 +169,17 @@
       "configurePreset": "clang-23-libc++release"
     },
     {
+      "name": "clang-23-coverage",
+      "configurePreset": "clang-23-coverage"
+    },
+    {
+      "name": "clang-23-coverage-report",
+      "configurePreset": "clang-23-coverage",
+      "targets": [
+        "coverage-report"
+      ]
+    },
+    {
       "name": "clang-22-libc++release-asan",
       "configurePreset": "clang-22-libc++release-asan"
     },
@@ -205,6 +229,17 @@
     {
       "name": "clang-23-libc++release",
       "configurePreset": "clang-23-libc++release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": true
+      }
+    },
+    {
+      "name": "clang-23-coverage",
+      "configurePreset": "clang-23-coverage",
       "output": {
         "outputOnFailure": true
       },
@@ -313,6 +348,27 @@
         {
           "type": "test",
           "name": "clang-23-libc++release"
+        }
+      ]
+    },
+    {
+      "name": "clang-23-coverage",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "clang-23-coverage"
+        },
+        {
+          "type": "build",
+          "name": "clang-23-coverage"
+        },
+        {
+          "type": "test",
+          "name": "clang-23-coverage"
+        },
+        {
+          "type": "build",
+          "name": "clang-23-coverage-report"
         }
       ]
     },

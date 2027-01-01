@@ -178,3 +178,31 @@ if(Boost_FOUND)
   # add_unittest(stack_buffer_ut) target_link_libraries(stack_buffer_ut PRIVATE Boost::system )
   # target_compile_definitions(stack_buffer_ut PRIVATE SMALL_VECTORS_COMPILER_INFO="${COMPILER_INFO}")
 endif()
+
+if(SMALL_VECTORS_COVERAGE)
+  string(
+    REGEX MATCH
+          "^[0-9]+"
+          clang_major
+          "${CMAKE_CXX_COMPILER_VERSION}")
+  find_program(
+    SMALL_VECTORS_LLVM_PROFDATA
+    NAMES llvm-profdata-${clang_major} llvm-profdata
+    REQUIRED)
+  find_program(
+    SMALL_VECTORS_LLVM_COV
+    NAMES llvm-cov-${clang_major} llvm-cov
+    REQUIRED)
+  get_property(coverage_targets GLOBAL PROPERTY SMALL_VECTORS_COVERAGE_TARGETS)
+  set(coverage_objects)
+  foreach(target IN LISTS coverage_targets)
+    list(APPEND coverage_objects "$<TARGET_FILE:${target}>")
+  endforeach()
+  add_custom_target(
+    coverage-report
+    COMMAND
+      ${CMAKE_COMMAND} -DPROFDATA=${SMALL_VECTORS_LLVM_PROFDATA} -DLLVM_COV=${SMALL_VECTORS_LLVM_COV}
+      -DCOVERAGE_DIR=${CMAKE_BINARY_DIR}/coverage "-DOBJECTS=$<JOIN:${coverage_objects},|>"
+      -DSOURCES=${PROJECT_SOURCE_DIR}/include/small_vectors -P ${PROJECT_SOURCE_DIR}/cmake/coverage_report.cmake
+    VERBATIM)
+endif()
