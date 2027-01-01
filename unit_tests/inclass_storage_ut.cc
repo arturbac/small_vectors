@@ -363,6 +363,90 @@ static suite<"inclass_store_move_assignment_lifetime"> inclass_store_move_assign
   };
 };
 
+struct trivial_ops_counted
+  {
+  int value;
+  int * destroyed;
+
+  trivial_ops_counted() noexcept = default;
+
+  constexpr trivial_ops_counted(int v, int & d [[clang::lifetimebound]]) noexcept : value{v}, destroyed{&d} {}
+
+  trivial_ops_counted(trivial_ops_counted const &) noexcept = default;
+  trivial_ops_counted(trivial_ops_counted &&) noexcept = default;
+  auto operator=(trivial_ops_counted const &) noexcept -> trivial_ops_counted & = default;
+  auto operator=(trivial_ops_counted &&) noexcept -> trivial_ops_counted & = default;
+
+  ~trivial_ops_counted()
+    {
+    if(destroyed != nullptr)
+      ++*destroyed;
+    }
+  };
+
+static_assert(not std::is_trivially_default_constructible_v<trivial_ops_counted>);
+static_assert(not std::is_trivially_copy_constructible_v<trivial_ops_counted>);
+static_assert(not std::is_trivially_move_constructible_v<trivial_ops_counted>);
+static_assert(std::is_trivially_copy_assignable_v<trivial_ops_counted>);
+static_assert(std::is_trivially_move_assignable_v<trivial_ops_counted>);
+static_assert(not std::is_trivially_destructible_v<trivial_ops_counted>);
+static_assert(not std::is_trivially_copyable_v<trivial_ops_counted>);
+
+static suite<"inclass_store_trivial_operations_lifetime"> inclass_store_trivial_operations_lifetime = []
+{
+  "store_constructs_and_assigns_objects"_test = []
+  {
+    using store_type = inclass_store_t<trivial_ops_counted>;
+    int destroyed{};
+      {
+      store_type const empty;
+      store_type const source{7, destroyed};
+      store_type copy{source};
+      store_type const moved{std::move(copy)};
+      store_type target{1, destroyed};
+      target = source;
+      expect(empty->value == 0 and empty->destroyed == nullptr)
+        << "value after default construction " << empty->value << " counter set " << (empty->destroyed != nullptr);
+      expect(moved->value == 7) << "value after move construction " << moved->value;
+      expect(target->value == 7) << "value after copy assignment " << target->value;
+      expect(destroyed == 0) << "destroyed before the end of the scope " << destroyed;
+      }
+    expect(destroyed == 4) << "destroyed " << destroyed << " of 4 objects with a counter";
+  };
+
+  "free_functions_construct_and_assign_objects"_test = []
+  {
+    using storage_type = small_vectors::
+      inclass_storage_t<trivial_ops_counted, sizeof(trivial_ops_counted), alignof(trivial_ops_counted)>;
+    namespace storage = small_vectors::inclass_storage;
+    int destroyed{};
+    auto empty{storage::default_construct<storage_type>()};
+    auto source{storage::construct_from<storage_type>(7, destroyed)};
+    auto copy{storage::copy_construct(source)};
+    auto moved{storage::move_construct(std::move(copy))};
+    auto copy_target{storage::construct_from<storage_type>(1, destroyed)};
+    storage::copy_assign(copy_target, source);
+    auto move_source{storage::construct_from<storage_type>(3, destroyed)};
+    auto move_target{storage::construct_from<storage_type>(2, destroyed)};
+    storage::move_assign(move_target, std::move(move_source));
+    expect(storage::ptr(empty)->value == 0 and storage::ptr(empty)->destroyed == nullptr)
+      << "value after default construction " << storage::ptr(empty)->value << " counter set "
+      << (storage::ptr(empty)->destroyed != nullptr);
+    expect(storage::ptr(moved)->value == 7) << "value after move construction " << storage::ptr(moved)->value;
+    expect(storage::ptr(copy_target)->value == 7) << "value after copy assignment " << storage::ptr(copy_target)->value;
+    expect(storage::ptr(move_target)->value == 3) << "value after move assignment " << storage::ptr(move_target)->value;
+    expect(destroyed == 0) << "destroyed before destroy " << destroyed;
+    storage::destroy(empty);
+    storage::destroy(source);
+    storage::destroy(copy);
+    storage::destroy(moved);
+    storage::destroy(copy_target);
+    storage::destroy(move_source);
+    storage::destroy(move_target);
+    expect(destroyed == 6) << "destroyed " << destroyed << " of 6 objects with a counter";
+  };
+};
+
 int main()
   {
   // Running the tests

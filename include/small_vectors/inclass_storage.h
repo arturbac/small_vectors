@@ -135,7 +135,10 @@ namespace inclass_storage
     {
     if(&that != &other)
       {
-      if constexpr(std::is_trivially_copy_assignable_v<typename storage_type::value_type>)
+      if constexpr(
+        std::is_trivially_copy_assignable_v<typename storage_type::value_type>
+        and std::is_trivially_destructible_v<typename storage_type::value_type>
+      )
         std::memcpy(&that, &other, sizeof(typename storage_type::value_type));
       else
         *ptr(that) = *ptr(other);
@@ -151,7 +154,10 @@ namespace inclass_storage
     {
     if(&that != &other)
       {
-      if constexpr(std::is_trivially_move_assignable_v<typename storage_type::value_type>)
+      if constexpr(
+        std::is_trivially_move_assignable_v<typename storage_type::value_type>
+        and std::is_trivially_destructible_v<typename storage_type::value_type>
+      )
         std::memcpy(&that, &other, sizeof(typename storage_type::value_type));
       else
         *ptr(that) = std::move(*ptr(other));
@@ -217,7 +223,7 @@ public:
     {
     if(this != &other)
       {
-      if constexpr(std::is_trivially_copy_assignable_v<value_type>)
+      if constexpr(std::is_trivially_copy_assignable_v<value_type> and std::is_trivially_destructible_v<value_type>)
         store_ = other.store_;
       else
         *ptr() = *other.ptr();
