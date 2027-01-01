@@ -447,6 +447,41 @@ static suite<"inclass_store_trivial_operations_lifetime"> inclass_store_trivial_
   };
 };
 
+struct trivially_copyable_pair
+  {
+  int first;
+  int second;
+  };
+
+static_assert(std::is_trivially_copyable_v<trivially_copyable_pair>);
+static_assert(std::is_trivially_destructible_v<trivially_copyable_pair>);
+
+static suite<"inclass_storage_trivially_copyable"> inclass_storage_trivially_copyable = []
+{
+  "free_functions_copy_bytes_of_trivially_copyable_type"_test = []
+  {
+    using storage_type = small_vectors::
+      inclass_storage_t<trivially_copyable_pair, sizeof(trivially_copyable_pair), alignof(trivially_copyable_pair)>;
+    namespace storage = small_vectors::inclass_storage;
+    auto source{storage::construct_from<storage_type>(7, -11)};
+    auto copy{storage::copy_construct(source)};
+    expect(storage::ptr(copy)->first == 7 and storage::ptr(copy)->second == -11)
+      << "value after copy construction " << storage::ptr(copy)->first << ' ' << storage::ptr(copy)->second;
+    auto moved{storage::move_construct(std::move(copy))};
+    expect(storage::ptr(moved)->first == 7 and storage::ptr(moved)->second == -11)
+      << "value after move construction " << storage::ptr(moved)->first << ' ' << storage::ptr(moved)->second;
+    auto copy_target{storage::construct_from<storage_type>(1, 2)};
+    storage::copy_assign(copy_target, source);
+    expect(storage::ptr(copy_target)->first == 7 and storage::ptr(copy_target)->second == -11)
+      << "value after copy assignment " << storage::ptr(copy_target)->first << ' ' << storage::ptr(copy_target)->second;
+    auto move_source{storage::construct_from<storage_type>(3, -4)};
+    auto move_target{storage::construct_from<storage_type>(5, 6)};
+    storage::move_assign(move_target, std::move(move_source));
+    expect(storage::ptr(move_target)->first == 3 and storage::ptr(move_target)->second == -4)
+      << "value after move assignment " << storage::ptr(move_target)->first << ' ' << storage::ptr(move_target)->second;
+  };
+};
+
 int main()
   {
   // Running the tests

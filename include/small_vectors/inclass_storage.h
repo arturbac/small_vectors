@@ -97,6 +97,10 @@ namespace inclass_storage
     return storage;
     }
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
   template<concepts::same_as_inclass_storage storage_type>
     requires std::copy_constructible<typename storage_type::value_type>
   constexpr auto copy_construct(
@@ -164,6 +168,9 @@ namespace inclass_storage
       }
     }
 
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
   }  // namespace inclass_storage
 
 template<
