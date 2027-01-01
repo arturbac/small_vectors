@@ -131,6 +131,9 @@ target_compile_options(static_vector_ut PRIVATE -Wno-float-equal)
 add_unittest(small_vector_ut)
 # a test allocates 2^62 bytes; AddressSanitizer by default ends the program instead of returning nullptr
 set_tests_properties(small_vector_ut_test PROPERTIES ENVIRONMENT_MODIFICATION "ASAN_OPTIONS=string_append:,allocator_may_return_null=1")
+# cases found by the review of the test coverage; a test allocates 2^62 bytes, as in small_vector_ut
+add_unittest(vector_coverage_ut)
+set_tests_properties(vector_coverage_ut_test PROPERTIES ENVIRONMENT_MODIFICATION "ASAN_OPTIONS=string_append:,allocator_may_return_null=1")
 add_unittest(composed_pointer_with_data_ut)
 add_unittest(meta_packed_struct_ut)
 add_unittest(strong_type_ut)
