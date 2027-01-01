@@ -1,6 +1,7 @@
 #pragma once
 #include <small_vectors/version.h>
 #include <small_vectors/detail/vector_func.h>
+#include <small_vectors/detail/safe_buffers.h>
 #include <algorithm>
 #include <string_view>
 #include <iterator>
@@ -162,6 +163,30 @@ struct shrink_to_fit_t
 inline constexpr shrink_to_fit_t shrink_to_fit;
 
 //-------------------------------------------------------------------------------------------------------------------
+///\brief converts the length of a source range to size_type, the length with the null termination must fit in it
+///\throws std::length_error when it does not fit, a plain cast would truncate the length before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_source_size(std::integral auto count) -> size_type
+  {
+  if(std::cmp_greater(count, std::numeric_limits<size_type>::max() - null_termination)) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(count);
+  }
+
+///\brief new length of the string from the kept and the added length, the length with the null termination must fit
+/// in size_type
+///\throws std::length_error when it does not fit, a sum in size_type would wrap before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_new_size(size_type kept, size_type added) -> size_type
+  {
+  if(added > std::numeric_limits<size_type>::max() - null_termination - kept) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(kept + added);
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
 template<detail_concepts::vector_storage vector_storage>
 struct uninitialized_construct_t
   {
@@ -175,7 +200,7 @@ struct uninitialized_construct_t
 
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type const raw_size = sz + null_termination;
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
     if(storage.buffered_capacity < raw_size) [[unlikely]]  // optimise for small buffered strings
       {
@@ -229,7 +254,7 @@ struct uninitialized_assign_t
       std::is_nothrow_invocable_v<lambda const &, char_type *>,
       "uninitialized_fn must not throw, the old dynamic buffer is released after it"
     );
-    size_type const raw_size = sz + null_termination;
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
     // the source can point into the old dynamic buffer (s = s, a view of s), it is released after the copy
     typename vector_storage::storage_context_type released_storage{};
@@ -283,30 +308,6 @@ struct swap_t
   };
 
 inline constexpr swap_t swap;
-
-//-------------------------------------------------------------------------------------------------------------------
-///\brief converts the length of a source range to size_type, the length with the null termination must fit in it
-///\throws std::length_error when it does not fit, a plain cast would truncate the length before the capacity check
-template<typename size_type>
-[[nodiscard]]
-inline constexpr auto checked_source_size(std::integral auto count) -> size_type
-  {
-  if(std::cmp_greater(count, std::numeric_limits<size_type>::max() - null_termination)) [[unlikely]]
-    throw std::length_error{"Out of buffer space"};
-  return size_type(count);
-  }
-
-///\brief new length of the string from the kept and the added length, the length with the null termination must fit
-/// in size_type
-///\throws std::length_error when it does not fit, a sum in size_type would wrap before the capacity check
-template<typename size_type>
-[[nodiscard]]
-inline constexpr auto checked_new_size(size_type kept, size_type added) -> size_type
-  {
-  if(added > std::numeric_limits<size_type>::max() - null_termination - kept) [[unlikely]]
-    throw std::length_error{"Out of buffer space"};
-  return size_type(kept + added);
-  }
 
 //-------------------------------------------------------------------------------------------------------------------
 template<detail_concepts::vector_storage vector_storage>
@@ -459,7 +460,7 @@ struct resize_and_overwrite_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type const raw_size = sz + null_termination;
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
     if(raw_size <= storage.capacity())
       {
@@ -569,6 +570,8 @@ struct replace_aux_t
 
     if(pos > storage.size_) [[unlikely]]
       throw std::out_of_range("index is out of range");
+    // like std::basic_string::replace, the replaced part ends at the end of the string
+    old_size = std::min<size_type>(old_size, storage.size_ - pos);
 
     size_type const str_new_size{checked_new_size<size_type>(storage.size_ - old_size, new_size)};
     size_type const raw_size = str_new_size + null_termination;
@@ -813,6 +816,11 @@ struct erase_t
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
 
+    if constexpr(check_valid_element_access)
+      {
+      if(index > storage.size_) [[unlikely]]
+        report_invalid_element_access("erase index out of range ", storage.size_, index);
+      }
     count = std::min<size_type>(count, storage.size_ - index);
     size_type rpos = index + count;
     char_type * data{storage.data()};

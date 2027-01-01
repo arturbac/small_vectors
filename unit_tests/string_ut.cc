@@ -1953,3 +1953,70 @@ static ut::suite string_self_assign_heap = []
     expect(text.view() == std::string_view{"234"}) << "text after assign of own view: " << text.view();
   };
 };
+
+// regression: the length with the terminator wrapped to 0 in size_type, so a fill of the largest length passed the
+// capacity check and wrote past the buffer
+static ut::suite static_string_fill_length = []
+{
+  using namespace ut;
+  using string_type = small_vectors::static_string<32>;
+  using size_type = string_type::size_type;
+  static_assert(std::same_as<uint8_t, size_type>);
+
+  "fill_length_construct"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    expect(throws<std::length_error>([] { string_type const text(largest, 'x'); }))
+      << "constructor (count, ch), count " << unsigned(largest);
+  };
+
+  "fill_length_assign"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    string_type text{std::string_view{"keep"}};
+    expect(throws<std::length_error>([&text] { text.assign(largest, 'x'); }))
+      << "assign (count, ch), count " << unsigned(largest);
+    expect(text.view() == std::string_view{"keep"}) << "text changed after assign: " << text.view();
+  };
+
+  "fill_length_resize"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    string_type text{std::string_view{"keep"}};
+    expect(throws<std::length_error>([&text] { text.resize(largest); })) << "resize, size " << unsigned(largest);
+    expect(throws<std::length_error>([&text] { text.resize(largest, 'x'); }))
+      << "resize with a character, size " << unsigned(largest);
+    expect(text.view() == std::string_view{"keep"}) << "text changed after resize: " << text.view();
+  };
+};
+
+// regression: replace with a count past the end of the string did not stop at the end as std::basic_string::replace
+static ut::suite string_replace_count_past_end = []
+{
+  using namespace ut;
+
+  auto const check = []<typename string_type>()
+  {
+    using size_type = typename string_type::size_type;
+    for(size_type const count: {size_type{4u}, size_type{10u}, string_type::npos})
+      {
+      std::string expected{"abcdef"};
+      expected.replace(2u, std::size_t{count}, "XY");
+      string_type text{std::string_view{"abcdef"}};
+      text.replace(2u, count, std::string_view{"XY"});
+      expect(text.view() == std::string_view{expected})
+        << "replace view, count " << std::size_t{count} << ": " << text.view() << " expected " << expected;
+
+      std::string expected_fill{"abcdef"};
+      expected_fill.replace(2u, std::size_t{count}, 3u, 'z');
+      string_type text_fill{std::string_view{"abcdef"}};
+      text_fill.replace(2u, count, 3u, 'z');
+      expect(text_fill.view() == std::string_view{expected_fill})
+        << "replace fill, count " << std::size_t{count} << ": " << text_fill.view() << " expected " << expected_fill;
+      }
+  };
+
+  "replace_count_past_end_small_string"_test = [check] { check.template operator()<small_vectors::string>(); };
+  "replace_count_past_end_static_string"_test
+    = [check] { check.template operator()<small_vectors::static_string<32>>(); };
+};

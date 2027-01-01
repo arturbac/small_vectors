@@ -138,6 +138,16 @@ add_unittest(composed_pointer_with_data_ut)
 add_unittest(meta_packed_struct_ut)
 add_unittest(strong_type_ut)
 add_unittest(string_ut)
+# erase with an index past the end ends the program with the report of the handler (a contract violation)
+add_executable(string_erase_contract)
+target_sources(string_erase_contract PRIVATE contract/string_erase_out_of_range.cc)
+target_link_libraries(string_erase_contract PRIVATE small_vectors)
+target_compile_options(string_erase_contract PRIVATE ${SMALL_VECTORS_COMPILE_OPTIONS})
+add_dependencies(unit_tests string_erase_contract)
+add_test(
+  NAME string_erase_contract_test
+  COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:string_erase_contract> -DEXPECTED=invalid_element_access -P
+          ${CMAKE_CURRENT_SOURCE_DIR}/contract/expect_abort.cmake)
 # replaces the global nothrow aligned operator new, so it has its own executable
 add_unittest(string_alloc_ut)
 add_unittest(ranges_ut)
