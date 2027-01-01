@@ -3580,3 +3580,30 @@ static boost::ut::suite small_vector_emplace_middle = []
 
   "emplace_middle_own_element_reallocation"_test = [&emplace_own_element] { emplace_own_element(3u, 3u, true); };
 };
+
+// regression: reserve refused a capacity equal to max_size() and threw std::bad_alloc, while std::vector::reserve
+// throws only for a capacity greater than max_size(); growth by emplace_back reaches max_size() already
+static boost::ut::suite small_vector_reserve_max_size = []
+{
+  using namespace boost::ut;
+
+  auto const reserve_max_size = []<typename vector_type>(vector_type vec)
+  {
+    using value_type = typename vector_type::value_type;
+    std::vector<value_type> expected;
+    for(value_type index{}; index != value_type{5}; ++index)
+      {
+      vec.emplace_back(static_cast<value_type>('a' + index));
+      expected.emplace_back(static_cast<value_type>('a' + index));
+      }
+    expect(fatal(nothrow([&vec] { vec.reserve(vector_type::max_size()); }))) << "reserve(max_size()) throws";
+    expect(vec.capacity() == vector_type::max_size()) << "capacity " << static_cast<unsigned>(vec.capacity());
+    expect(std::ranges::equal(vec, expected)) << "size " << static_cast<unsigned>(vec.size());
+  };
+
+  "reserve_max_size_uint8"_test
+    = [&reserve_max_size] { reserve_max_size(small_vectors::small_vector<char, uint8_t, 16u>{}); };
+
+  "reserve_max_size_uint16"_test
+    = [&reserve_max_size] { reserve_max_size(small_vectors::small_vector<int, uint16_t>{}); };
+};

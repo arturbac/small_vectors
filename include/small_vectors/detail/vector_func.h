@@ -936,7 +936,7 @@ constexpr vector_outcome_e reserve(
   vector_type & vec, typename vector_type::size_type new_capacity
 ) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>)
   {
-  if(new_capacity < max_size(vec))
+  if(new_capacity <= max_size(vec))
     {
     internal_data_context_t const my{vec};
     if(new_capacity > my.capacity())
