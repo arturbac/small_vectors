@@ -65,6 +65,21 @@ template<class T, class... Args>
 inline constexpr bool is_nothrow_copy_constr_and_constr_v
   = std::is_nothrow_constructible_v<T, Args...> && std::is_nothrow_copy_constructible_v<T>;
 
+///\brief default for types without an own declaration: nothing to skip after a move
+///\details the exact match `T const *` wins over the conversion of a pointer to a derived class into a pointer to its
+/// base, so a derived class does not take the declaration of its base over; an own declaration for a type and a more
+/// specialized template, for example for `small_vector<V, S, N> const *`, win over this one
+template<typename T>
+consteval bool adl_decl_trivially_destructible_after_move(T const *)
+  { return false; }
+
+///\brief default for types without an own declaration: no relocation by copying the memory
+///\details the exact match `T const *` wins over the conversion of a pointer to a derived class into a pointer to its
+/// base, so a derived class, for example with a pointer into itself, does not take the declaration of its base over
+template<typename T>
+consteval bool adl_decl_trivially_relocatable(T const *)
+  { return false; }
+
 ///\brief explicit declared relocation capable
 template<typename T>
 concept explicit_trivially_destructible_after_move = requires(T const * value) {
@@ -78,7 +93,8 @@ concept trivially_destructible_after_move
 
 ///\brief explicit declared relocation by copying the memory, the declaration is found by argument dependent lookup
 ///\details declare `consteval bool adl_decl_trivially_relocatable(T const *)` in the namespace of T before the first
-/// use of T in a vector; a wrong declaration on a type that points into itself breaks its data after a relocation
+/// use of T in a vector; a wrong declaration on a type that points into itself breaks its data after a relocation; a
+/// class derived from T needs its own declaration
 template<typename T>
 concept explicit_trivially_relocatable = requires(T const * value) {
   { adl_decl_trivially_relocatable(value) } -> std::same_as<bool>;

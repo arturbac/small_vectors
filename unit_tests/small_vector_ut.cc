@@ -1,6 +1,7 @@
 #include <small_vectors/small_vector.h>
 #include <small_vectors/static_vector.h>
 #include <small_vectors/basic_string.h>
+#include <small_vectors/relocatable/std/vector.h>
 
 // same gcc can fail building consteval complicated code, ex on ubuntu it reports nonsense while on gentoo there is no
 // problem at all
@@ -3407,4 +3408,120 @@ static boost::ut::suite small_vector_copy_other_type_noexcept = []
 
   "copy_other_type_noexcept_dynamic"_test
     = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// regression: a class derived from a type with a declaration adl_decl_trivially_destructible_after_move or
+// adl_decl_trivially_relocatable took the declaration of its base over, because its pointer converts to the pointer to
+// the base; a small_vector of it skipped the destructors after a move or copied the memory of an element that points
+// into itself
+namespace adl_derived
+  {
+struct destructible_base_t
+  { int value{}; };
+
+consteval auto adl_decl_trivially_destructible_after_move(destructible_base_t const *) -> bool { return true; }
+
+// counts living objects; a move leaves an object that still has to be destroyed
+struct counted_derived_t : destructible_base_t
+  {
+  static inline int alive{};
+
+  explicit counted_derived_t(int v) noexcept : destructible_base_t{v} { ++alive; }
+
+  counted_derived_t(counted_derived_t const & rh) noexcept : destructible_base_t{rh} { ++alive; }
+
+  counted_derived_t(counted_derived_t && rh) noexcept : destructible_base_t{rh} { ++alive; }
+
+  auto operator=(counted_derived_t const &) noexcept -> counted_derived_t & = default;
+  auto operator=(counted_derived_t &&) noexcept -> counted_derived_t & = default;
+
+  ~counted_derived_t() { --alive; }
+  };
+
+struct relocatable_base_t
+  { int value{}; };
+
+consteval auto adl_decl_trivially_relocatable(relocatable_base_t const *) -> bool { return true; }
+
+// holds a pointer into itself, which a copy of its memory breaks
+struct self_pointing_derived_t : relocatable_base_t
+  {
+  self_pointing_derived_t const * self{this};
+
+  explicit self_pointing_derived_t(int v) noexcept : relocatable_base_t{v} {}
+
+  self_pointing_derived_t(self_pointing_derived_t const & rh) noexcept : relocatable_base_t{rh} {}
+
+  self_pointing_derived_t(self_pointing_derived_t && rh) noexcept : relocatable_base_t{rh} {}
+
+  auto operator=(self_pointing_derived_t const & rh) noexcept -> self_pointing_derived_t &
+    {
+    value = rh.value;
+    return *this;
+    }
+
+  auto operator=(self_pointing_derived_t && rh) noexcept -> self_pointing_derived_t &
+    {
+    value = rh.value;
+    return *this;
+    }
+
+  ~self_pointing_derived_t() = default;
+  };
+
+// a derived class that declares itself keeps its own value
+struct declared_derived_t : destructible_base_t
+  {
+  };
+
+consteval auto adl_decl_trivially_destructible_after_move(declared_derived_t const *) -> bool { return true; }
+
+using small_vectors::concepts::explicit_trivially_destructible_after_move;
+using small_vectors::concepts::explicit_trivially_relocatable;
+
+static_assert(not explicit_trivially_destructible_after_move<int>);
+static_assert(not explicit_trivially_relocatable<int>);
+static_assert(explicit_trivially_destructible_after_move<destructible_base_t>);
+static_assert(explicit_trivially_relocatable<relocatable_base_t>);
+static_assert(not explicit_trivially_destructible_after_move<counted_derived_t>);
+static_assert(not small_vectors::concepts::trivially_destructible_after_move<counted_derived_t>);
+static_assert(not explicit_trivially_relocatable<self_pointing_derived_t>);
+static_assert(not small_vectors::concepts::is_trivially_relocatable<self_pointing_derived_t>);
+static_assert(explicit_trivially_destructible_after_move<declared_derived_t>);
+
+static_assert(explicit_trivially_destructible_after_move<std::vector<int>>);
+static_assert(explicit_trivially_destructible_after_move<small_vectors::small_vector<int, uint32_t>>);
+static_assert(explicit_trivially_relocatable<small_vectors::small_vector<int, uint32_t>>);
+static_assert(explicit_trivially_relocatable<small_vectors::static_vector<int, 4>>);
+static_assert(explicit_trivially_relocatable<small_vectors::string>);
+  }  // namespace adl_derived
+
+static boost::ut::suite small_vector_adl_derived = []
+{
+  using namespace boost::ut;
+
+  "derived_from_destructible_after_move_destroys_moved"_test = []
+  {
+    using element_type = adl_derived::counted_derived_t;
+      {
+      // the default buffer, the smallest one the storage allows; the loop grows past it into the dynamic storage
+      small_vectors::small_vector<element_type, uint32_t> vec;
+      int const count{static_cast<int>(vec.buffered_capacity()) * 4 + 10};
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      expect(element_type::alive == count) << "after growth, count " << count << ", alive " << element_type::alive;
+      }
+    expect(element_type::alive == 0) << "after destruction, alive " << element_type::alive;
+  };
+
+  "derived_from_relocatable_keeps_pointer_into_itself"_test = []
+  {
+    using element_type = adl_derived::self_pointing_derived_t;
+    small_vectors::small_vector<element_type, uint32_t> vec;
+    int const count{static_cast<int>(vec.buffered_capacity()) * 4 + 10};
+    for(int value{}; value != count; ++value)
+      vec.emplace_back(value);
+    expect(std::ranges::all_of(vec, [](element_type const & element) { return element.self == &element; }))
+      << "after growth a pointer into itself points to the old memory";
+  };
 };
