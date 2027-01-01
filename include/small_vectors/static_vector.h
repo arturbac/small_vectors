@@ -26,6 +26,12 @@
 #include <small_vectors/detail/vector_func.h>
 #include <small_vectors/exceptdecl/nothrow_emplace.h>
 #include <small_vectors/exceptdecl/nothrow_emplace_back.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
+#include <small_vectors/exceptdecl/nothrow_insert.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
 
@@ -100,9 +106,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector(static_vector && rh) noexcept(
-    noexcept(std::declval<storage_type &>().construct_move(std::declval<storage_type &&>()))
-  )
+  constexpr static_vector(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
     requires(std::move_constructible<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
@@ -139,9 +143,8 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector & operator=(static_vector && rh) noexcept(
-    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
-  )
+  constexpr static_vector &
+    operator=(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires(std::movable<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.assign_move(std::move(rh.storage_));
@@ -273,9 +276,9 @@ static_vector : public conditional_trivial_reloc_base<V>
   inline constexpr void pop_back() noexcept { detail::pop_back(*this); }
 
   template<concepts::random_access_iterator source_iterator>
-  inline constexpr auto insert(iterator itpos, source_iterator itbeg, source_iterator itend) noexcept(
-    noexcept(detail::insert(*this, itpos, itbeg, itend))
-  ) -> vector_outcome_e
+  inline constexpr auto insert(
+    iterator itpos, source_iterator itbeg, source_iterator itend
+  ) noexcept(exceptdecl::nothrow_insert<value_type, std::iter_reference_t<source_iterator>>) -> vector_outcome_e
     {
     return detail::insert(*this, itpos, itbeg, itend);
     }
@@ -290,8 +293,9 @@ static_vector : public conditional_trivial_reloc_base<V>
       return detail::emplace_unchecked(*this, itpos, std::forward<Args>(args)...);
     }
 
-  inline constexpr auto resize(size_type new_size) noexcept(noexcept(detail::resize(*this, new_size)))
-    -> vector_outcome_e
+  inline constexpr auto
+    resize(size_type new_size) noexcept(exceptdecl::nothrow_relocatable_default_constructible<value_type>)
+      -> vector_outcome_e
     {
     return detail::resize(*this, new_size);
     }
@@ -303,8 +307,7 @@ static_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { storage_.size_ = pos_ix; }
 
-  inline constexpr void
-    swap(static_vector & b) noexcept(noexcept(std::declval<storage_type &>().swap(std::declval<storage_type &>())))
+  inline constexpr void swap(static_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
     { storage_.swap(b.storage_); }
   };
 
@@ -475,9 +478,8 @@ inline constexpr auto resize(static_vector<V, N> & vec, typename static_vector<V
 ///\warning this is unchecked version, insertion into full container is undefined behavior
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::unchecked)
-inline constexpr void emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(
-  noexcept(detail::emplace_back_unchecked(vec, std::forward<Args>(args)...))
-)
+inline constexpr void
+  emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<V, Args...>)
   {
   detail::emplace_back_unchecked(vec, std::forward<Args>(args)...);
   }
@@ -487,9 +489,9 @@ inline constexpr void emplace_back(static_vector<V, N> & vec, Args &&... args) n
 ///         else it returns \ref static_vector_outcome_e::no_error
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::checked)
-inline constexpr vector_outcome_e emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(
-  noexcept(detail::emplace_back(vec, std::forward<Args>(args)...))
-)
+inline constexpr vector_outcome_e emplace_back(
+  static_vector<V, N> & vec, Args &&... args
+) noexcept(exceptdecl::nothrow_emplace_back_relocate<V, Args...>)
   {
   return detail::emplace_back(vec, std::forward<Args>(args)...);
   }
@@ -504,7 +506,7 @@ template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, ty
   requires(tune == vector_tune_e::unchecked)
 inline constexpr void emplace(
   static_vector<V, N> & vec, typename static_vector<V, N>::iterator itpos, Args &&... args
-) noexcept(noexcept(detail::emplace_unchecked(vec, itpos, std::forward<Args>(args)...)))
+) noexcept(exceptdecl::nothrow_emplace<V, Args...>)
   {
   detail::emplace_unchecked(vec, itpos, std::forward<Args>(args)...);
   }
@@ -513,7 +515,7 @@ template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, ty
   requires(tune == vector_tune_e::checked)
 inline constexpr vector_outcome_e emplace(
   static_vector<V, N> & vec, typename static_vector<V, N>::iterator itpos, Args &&... args
-) noexcept(noexcept(detail::emplace(vec, itpos, std::forward<Args>(args)...)))
+) noexcept(exceptdecl::nothrow_emplace<V, Args...>)
   {
   return detail::emplace(vec, itpos, std::forward<Args>(args)...);
   }

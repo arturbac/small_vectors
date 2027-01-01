@@ -24,6 +24,9 @@
 #include <small_vectors/detail/vector_func.h>
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
 
 #include <span>
 #include <initializer_list>
@@ -130,16 +133,13 @@ small_vector : public conditional_trivial_reloc_base<V>
     detail::handle_error(res);
     }
 
-  constexpr small_vector(small_vector && rh) noexcept(
-    noexcept(std::declval<storage_type &>().construct_move(std::declval<storage_type &&>()))
-  )
+  constexpr small_vector(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
     }
 
-  constexpr auto operator=(small_vector && rh) noexcept(
-    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
-  ) -> small_vector &
+  constexpr auto operator=(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
+    -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
@@ -164,9 +164,8 @@ small_vector : public conditional_trivial_reloc_base<V>
     return *this;
     }
 
-  constexpr auto assign(small_vector && rh) noexcept(
-    noexcept(std::declval<storage_type &>().assign_move(std::declval<storage_type &&>()))
-  ) [[clang::lifetimebound]] -> small_vector &
+  constexpr auto assign(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
+    [[clang::lifetimebound]] -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
@@ -377,8 +376,7 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr auto shrink_to_fit() -> vector_outcome_e { return detail::shrink_to_fit(*this); }
 
-  inline constexpr void
-    swap(small_vector & b) noexcept(noexcept(std::declval<storage_type &>().swap(std::declval<storage_type &>())))
+  inline constexpr void swap(small_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
     { storage_.swap(b.storage_); }
   };
 

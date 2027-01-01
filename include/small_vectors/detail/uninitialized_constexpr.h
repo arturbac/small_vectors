@@ -2,6 +2,7 @@
 #include <small_vectors/version.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <small_vectors/concepts/concepts.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
 #include <memory>
 #include <concepts>
 #include <iterator>
@@ -522,11 +523,9 @@ inline constexpr void uninitialized_relocate_with_copy_n(
   }
 
 template<concepts::forward_iterator iterator, std::integral size_type>
-inline constexpr void
-  uninitialized_uneven_range_swap(iterator iter1, size_type size1, iterator iter2, size_type size2) noexcept(
-    std::is_nothrow_move_constructible_v<iterator_value_type_t<iterator>>
-    and std::is_nothrow_swappable_v<iterator_value_type_t<iterator>>
-  )
+inline constexpr void uninitialized_uneven_range_swap(
+  iterator iter1, size_type size1, iterator iter2, size_type size2
+) noexcept(exceptdecl::nothrow_range_swappable<iterator_value_type_t<iterator>>)
   {
   if(size1 > size2)
     {

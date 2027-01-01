@@ -1,6 +1,7 @@
 #pragma once
 
 #include <small_vectors/version.h>
+#include <small_vectors/exceptdecl/nothrow_compare.h>
 #include <concepts>
 #include <algorithm>
 #include <utility>
@@ -25,7 +26,7 @@ struct bound_leaning_lower_bound_fn
       sentinel last [[clang::lifetimebound]],
       value_type const & v,
       compare_type less
-    ) const noexcept(noexcept(less(*first, v))) -> iterator
+    ) const noexcept(exceptdecl::nothrow_compare<compare_type, iterator, value_type>) -> iterator
     {
     if(first == last)
       return iterator(last);  // Convert sentinel to iterator if they're different types

@@ -20,7 +20,7 @@ struct strong_function<Tag, ret_type(args_type...)>
     }
 
   template<typename... fargs_type>
-  auto operator()(fargs_type &&... args) const noexcept(noexcept(callable_(std::forward<fargs_type>(args)...)))
+  auto operator()(fargs_type &&... args) const
     {
     return callable_(std::forward<fargs_type>(args)...);
     }

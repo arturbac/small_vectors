@@ -4,7 +4,11 @@
 #include <small_vectors/detail/vector_storage.h>
 #include <small_vectors/exceptdecl/nothrow_emplace.h>
 #include <small_vectors/exceptdecl/nothrow_emplace_back.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
 #include <small_vectors/exceptdecl/nothrow_insert.h>
+#include <small_vectors/exceptdecl/nothrow_move_default_constructible.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
 #include <small_vectors/utils/enum_support.h>
 #include <memory>
 #include <new>
@@ -565,8 +569,9 @@ template<typename vector_type, typename T>
     typename vector_type::value_type;
     requires std::constructible_from<typename vector_type::value_type, T>;
   }
-inline constexpr auto
-  push_back(vector_type & vec, T && value) noexcept(noexcept(emplace_back(vec, std::forward<T>(value))))
+inline constexpr auto push_back(
+  vector_type & vec, T && value
+) noexcept(exceptdecl::nothrow_emplace_back_relocate<typename vector_type::value_type, T>)
   {
   return detail::emplace_back(vec, std::forward<T>(value));
   }
@@ -882,15 +887,12 @@ concept reserve_constraints = requires
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr auto
-  relocate_elements_dyn(vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type new_capacity) noexcept(
-    concepts::is_trivially_relocatable<typename vector_type::value_type>
-    or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-  ) -> vector_outcome_e
+constexpr auto relocate_elements_dyn(
+  vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type new_capacity
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
-  constexpr bool use_nothrow
-    = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
 
   // allocate new space with growth factor, reclaim space in case of throwing at !use_nothrow
   typename noexcept_if<use_nothrow>::cond_except_holder new_space{sv_allocate<value_type>(new_capacity)};
@@ -912,14 +914,12 @@ constexpr auto
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr auto relocate_elements_static(vector_type & vec, internal_data_context_t<vector_type> const & my) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-) -> vector_outcome_e
+constexpr auto relocate_elements_static(
+  vector_type & vec, internal_data_context_t<vector_type> const & my
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
-  constexpr bool use_nothrow
-    = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
   typename noexcept_if<use_nothrow>::cond_except_holder_revert old_storage{vec, my.size(), vec.switch_static_priv_()};
   if constexpr(use_nothrow)
     detail::uninitialized_relocate_n(my.begin(), my.size(), vec.begin());
@@ -936,10 +936,9 @@ constexpr auto relocate_elements_static(vector_type & vec, internal_data_context
 ///       nothing.
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr vector_outcome_e reserve(vector_type & vec, typename vector_type::size_type new_capacity) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e reserve(
+  vector_type & vec, typename vector_type::size_type new_capacity
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>)
   {
   if(new_capacity < max_size(vec))
     {
@@ -963,18 +962,14 @@ concept vector_with_move_and_default_constructible_value_type = requires {
 };
 
 template<vector_with_move_and_default_constructible_value_type vector_type>
-inline constexpr auto
-  default_append(vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type count) noexcept(
-    std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-    and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-  ) -> vector_outcome_e
+inline constexpr auto default_append(
+  vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type count
+) noexcept(exceptdecl::nothrow_move_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
   using size_type = typename vector_type::size_type;
 
-  constexpr bool use_nothrow
-    = (concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>)
-      and std::is_nothrow_default_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable_default_constructible<value_type>;
 
   if(count <= my.free_space())
     {
@@ -1024,11 +1019,9 @@ inline constexpr auto
   }
 
 template<vector_with_move_and_default_constructible_value_type vector_type>
-inline constexpr auto default_append(vector_type & vec, typename vector_type::size_type count) noexcept(
-  (concepts::is_trivially_relocatable<typename vector_type::value_type>
-   or std::is_nothrow_move_constructible_v<typename vector_type::value_type>)
-  and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-) -> vector_outcome_e
+inline constexpr auto default_append(
+  vector_type & vec, typename vector_type::size_type count
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
   {
   internal_data_context_t my{vec};
   return default_append(vec, my, count);
@@ -1036,11 +1029,9 @@ inline constexpr auto default_append(vector_type & vec, typename vector_type::si
 
 //-------------------------------------------------------------------------------------------------------------------
 template<vector_with_move_and_default_constructible_value_type vector_type>
-constexpr vector_outcome_e resize(vector_type & vec, typename vector_type::size_type new_size) noexcept(
-  (concepts::is_trivially_relocatable<typename vector_type::value_type>
-   or std::is_nothrow_move_constructible_v<typename vector_type::value_type>)
-  and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e resize(
+  vector_type & vec, typename vector_type::size_type new_size
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>)
   {
   internal_data_context_t const my{vec};
 
@@ -1066,10 +1057,8 @@ constexpr vector_outcome_e resize(vector_type & vec, typename vector_type::size_
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr vector_outcome_e shrink_to_fit(vector_type & vec) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e
+  shrink_to_fit(vector_type & vec) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>)
   {
   internal_data_context_t const my{vec};
   if constexpr(vector_type::buffered_capacity() != 0)

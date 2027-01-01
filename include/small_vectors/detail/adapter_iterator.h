@@ -1,5 +1,7 @@
 #pragma once
 #include <small_vectors/concepts/iterator_traits.h>
+#include <small_vectors/exceptdecl/nothrow_equality_comparable_with.h>
+#include <small_vectors/exceptdecl/nothrow_three_way_comparable_with.h>
 #include <concepts>
 #include <cstddef>
 #include <utility>
@@ -165,18 +167,18 @@ adapter_iterator(iterator_type const & i) -> adapter_iterator<iterator_type>;
 
 template<typename iter1, std::equality_comparable_with<iter1> iter2>
 [[nodiscard]]
-inline constexpr auto operator==(adapter_iterator<iter1> const & l, adapter_iterator<iter2> const & r) noexcept(
-  noexcept(l.base() == r.base())
-) -> bool
+inline constexpr auto operator==(
+  adapter_iterator<iter1> const & l, adapter_iterator<iter2> const & r
+) noexcept(exceptdecl::nothrow_equality_comparable_with<iter1, iter2>) -> bool
   {
   return l.base() == r.base();
   }
 
 template<typename iter1, std::totally_ordered_with<iter1> iter2>
 [[nodiscard]]
-inline constexpr auto operator<=>(adapter_iterator<iter1> const & l, adapter_iterator<iter2> const & r) noexcept(
-  noexcept(l.base() <=> r.base())
-)
+inline constexpr auto operator<=>(
+  adapter_iterator<iter1> const & l, adapter_iterator<iter2> const & r
+) noexcept(exceptdecl::nothrow_three_way_comparable_with<iter1, iter2>)
   {
   return l.base() <=> r.base();
   }
