@@ -492,15 +492,9 @@ template<typename vector_type, typename... Args>
       requires std::constructible_from<typename vector_type::value_type, Args...>;
       }
 // clang-format on
-inline constexpr auto emplace_back(vector_type & vec, Args &&... args)
-  // clang-format off
-  noexcept
-    (
-    std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>
-    and ( concepts::is_trivially_relocatable<typename vector_type::value_type> 
-       or std::is_nothrow_move_constructible_v<typename vector_type::value_type> )
-    ) -> vector_outcome_e
-  // clang-format on
+inline constexpr auto emplace_back(
+  vector_type & vec, Args &&... args
+) noexcept(exceptdecl::nothrow_emplace_back_relocate<typename vector_type::value_type, Args...>) -> vector_outcome_e
   {
   internal_data_context_t const my{vec};
 

@@ -210,6 +210,7 @@ consteval auto emplace_back_noexcept() -> bool
   {
   namespace detail = small_vectors::detail;
   return noexcept(detail::push_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
+         and noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
          and noexcept(small_vectors::emplace_back(std::declval<static_vector_t<T> &>(), std::declval<Args>()...));
   }
 
@@ -218,6 +219,7 @@ consteval auto any_emplace_back_noexcept() -> bool
   {
   namespace detail = small_vectors::detail;
   return noexcept(detail::push_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
+         or noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
          or noexcept(small_vectors::emplace_back(std::declval<static_vector_t<T> &>(), std::declval<Args>()...));
   }
 
