@@ -44,10 +44,6 @@ coll::small_vector<int32_t,size_t,0> vec10;
 
 ```
 
-`push_back` (member and free function) of a full `static_vector` throws `std::bad_alloc` and leaves the vector unchanged,
-like `small_vector::push_back` when the allocation fails. Before this change it dropped the element without any report.
-`emplace_back( vec, args ... )` returns `vector_outcome_e::out_of_storage` instead of throwing.
-
 #### memutil::unaligned
 ```C++
 consteval auto make_version_data(string_view sub_ver, string_view data_ver, uint16_t ver_minor, uint16_t comp_minor)
@@ -196,9 +192,72 @@ constexpr_test(get<field_2>(mbs) == true );
 constexpr_test(get<field_3>(mbs) == 0x0ff0 );
 constexpr_test(get<field_4>(mbs) == value3 );
 ```
+## Changes of behaviour in 5.0.0
+
+Version 5.0.0 changes the behaviour of existing functions. Code that moves from 4.0.0 checks the points below.
+
+### Build and packaging
+- **Inline namespace**: the library is in `small_vectors::inline v5_0` (4.0.0 and earlier: `v3_3`), so code built
+  against 4.0.0 and code built against 5.0.0 do not share symbol names in one program.
+- **`<small_vectors/utils/expected.h>` removed**: `cxx23::expected` comes from
+  [cxx23_expected](https://github.com/arturbac/cxx23_expected). A program that uses small_vectors together with
+  simple_enum needs a simple_enum release that also takes `cxx23::expected` from cxx23_expected (simple_enum 2.0.0
+  or newer); simple_enum 1.x with its own copy of expected (API 3) stops the build with `#error`.
+- **CMake**: the minimum is CMake 4.3 when small_vectors is a subproject and CMake 4.4 for a standalone build and the
+  presets.
+- **Installed CMake package**: the package configuration files are installed only with
+  `SMALL_VECTORS_EXPORT_CMAKE_TARGETS=ON` (the default); `small_vectorsTargets.cmake` is installed into
+  `CMAKE_INSTALL_LIBDIR` next to `small_vectorsConfig.cmake`.
+- **Options of the unit tests**: `SMALL_VECTORS_ENABLE_UNIT_TESTS`, `SMALL_VECTORS_FETCH_EXPECTED` and
+  `SMALL_VECTORS_COVERAGE` exist only in a standalone build; a project above gets no cache entries from them.
+
+### Containers
+- **Element type**: `small_vector` and `static_vector` require an element type that is movable or copyable and
+  destructible; a type without a move and without a copy is rejected at compile time.
+- **static_vector push_back**: `push_back` (member and free function) of a full `static_vector` throws
+  `std::bad_alloc` and leaves the vector unchanged, like `small_vector::push_back` when the allocation fails; 4.0.0
+  dropped the element without any report. `emplace_back( vec, args ... )` returns
+  `vector_outcome_e::out_of_storage` instead of throwing.
+- **Constructor with a count**: `small_vector(count)` throws `std::bad_alloc` when the allocation fails and is no
+  longer `noexcept`; 4.0.0 returned an empty vector. A size whose allocation overflows `size_t` also throws
+  `std::bad_alloc`.
+- **Constructors from input iterators** accept every `std::input_iterator` (for example of `std::list` or a stream);
+  non random access iterators append the elements one by one and throw `std::bad_alloc` when the space ends.
+- **reserve** accepts a capacity equal to `max_size()`, like `std::vector::reserve`.
+- **emplace before existing elements** constructs the new element with parentheses, `T(args...)`, not with braces,
+  so a constructor taking `std::initializer_list` is not chosen there.
+- **Move only elements** (no copy, a move that may throw) are moved during growth, move construction, move
+  assignment and swap, like `std::move_if_noexcept` in `std::vector`; a throw leaves the basic guarantee.
+- **swap** requires `std::movable` instead of `std::copyable` and is `noexcept` only when swapping the elements
+  is `noexcept`; 4.0.0 declared it `noexcept` always.
+- **noexcept of insert and emplace** follows the operations on the element: insert from iterators to
+  lvalues is `noexcept` only with a `noexcept` copy, `static_vector::emplace_back` only with a `noexcept`
+  construction of the element.
+- **insert of a long range**: a source range longer than `size_type` can hold gives
+  `vector_outcome_e::out_of_storage` (`std::bad_alloc` in `small_vector::insert`); 4.0.0 cut the count, so
+  `static_vector` wrote past its buffer and `small_vector` inserted only a part.
+- **noexcept of moves**: the move constructor, move assignment and `assign(&&)` are `noexcept` when the element
+  relocates without exception (a `noexcept` move or a `noexcept` copy), no longer by the assignment of the
+  element; `std::vector` of such vectors moves them at reallocation where 4.0.0 copied them.
+- **static_vector::emplace with `vector_tune_e::unchecked`** is `noexcept` only with a `noexcept` construction
+  and assignment of the element; 4.0.0 declared it `noexcept` always.
+
+### Strings
+- **erase** with an index past the end is a contract violation: the error handler reports it and the program
+  ends with `std::abort`, as for an element access out of range (with `SMALL_VECTORS_CHECK_VALID_ELEMENT_ACCESS`,
+  on by default).
+- **Length checks**: append, insert, replace, assign and the fill constructors throw `std::length_error` before the
+  string changes when the new length does not fit in `size_type` or in the storage of a `static_string`.
+- **replace** with a count past the end of the string stops at the end, like `std::basic_string::replace`.
+- **Failed allocation** throws `std::bad_alloc` and leaves the string unchanged.
+
+### Algorithms
+- **algo/bwt**: `encode` and `decode` are no longer `noexcept`; they allocate work buffers and pass
+  `std::bad_alloc` to the caller.
+
 ## Compilers
 
-The minimum is C++23 with clang 22 or gcc 15, and CMake 3.31.
+The minimum is C++23 with clang 22 or gcc 15, and CMake 4.3 (4.4 for a standalone build and the presets).
 
 ### Workflows tested in the CI
 - `cmake --workflow --preset="clang-22-release"` with libstdc++ of gcc 15, C++23
