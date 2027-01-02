@@ -17,7 +17,7 @@
 #include <limits>
 #include <utility>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 
 enum struct vector_outcome_e : uint8_t
@@ -1091,5 +1091,5 @@ constexpr vector_outcome_e
     }
   return vector_outcome_e::no_error;
   }
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail
 

@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <cstring>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 namespace concepts
   {
@@ -278,4 +278,4 @@ public:
   constexpr auto operator->() const noexcept [[clang::lifetimebound]] -> value_type const * { return ptr(); }
   };
 
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

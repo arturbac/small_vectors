@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <array>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 
 template<concepts::integral_or_byte CharType, std::size_t N>
@@ -212,4 +212,4 @@ inline consteval auto cast_fixed_string(char_type const (&str)[N]) noexcept -> b
   return basic_fixed_string<decl_chr_type, N - 1>(str);
   }
 
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

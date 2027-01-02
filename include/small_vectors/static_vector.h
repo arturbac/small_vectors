@@ -34,7 +34,7 @@
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 using detail::vector_outcome_e;
 using detail::vector_tune_e;
@@ -569,4 +569,4 @@ inline constexpr vector_outcome_e split_by_half(
   else
     return vector_outcome_e::out_of_storage;
   }
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

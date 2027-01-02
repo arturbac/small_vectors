@@ -12,7 +12,7 @@
 #include <new>
 #include <array>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 
 template<typename value_type, std::unsigned_integral size_type>
@@ -1088,5 +1088,5 @@ struct small_vector_storage<V, S, 0u>
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { size_ = pos_ix; }
   };
 
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail
 

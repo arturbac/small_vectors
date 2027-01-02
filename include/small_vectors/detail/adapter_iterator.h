@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <utility>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 /// \brief adapter for wrapping use of pointer arithmetic
 template<std::input_iterator Iterator>
@@ -198,4 +198,4 @@ inline constexpr auto
   {
   return adapter_iterator<iter1>(i.base() + n);
   }
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail

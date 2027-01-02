@@ -20,7 +20,7 @@
 
 //____________________________________________________________________________//
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 
 struct non_trivial_counter : public non_trivial
@@ -175,7 +175,7 @@ test_result consteval consteval_static_vector_deduced_types()
 
 static_assert(consteval_static_vector_deduced_types<int32_t>());
 static_assert(consteval_static_vector_deduced_types<aligned_3_byte_struct>());
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0
 
 using namespace small_vectors;
 using boost::ut::operator""_test;

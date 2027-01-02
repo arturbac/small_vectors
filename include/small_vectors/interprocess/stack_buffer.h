@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <bit>
 
-namespace small_vectors::inline v3_3::ip
+namespace small_vectors::inline v5_0::ip
   {
 enum struct push_status : uint8_t
   {
@@ -224,4 +224,4 @@ struct pop_t
   };
 
 inline constexpr pop_t pop;
-  }  // namespace small_vectors::inline v3_3::ip
+  }  // namespace small_vectors::inline v5_0::ip

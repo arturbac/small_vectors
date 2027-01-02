@@ -7,7 +7,7 @@
 #include <small_vectors/version.h>
 #include <type_traits>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 ///\brief function object type of small_vectors::tied_to
 /// An object, not a function: argument dependent lookup never finds it, so an unqualified tied_to of another library
@@ -38,4 +38,4 @@ struct tied_to_fn
 /// from a pointer and a size. The caller guarantees that \p value lives no longer than \p owner: the analysis is told,
 /// not asked. Call it qualified, as small_vectors::tied_to.
 inline constexpr tied_to_fn tied_to{};
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0
