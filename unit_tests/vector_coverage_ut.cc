@@ -218,6 +218,11 @@ static_assert(std::is_swappable_v<small_vectors::static_vector<std::unique_ptr<i
 static_assert(std::is_swappable_v<small_vectors::small_vector<move_only_throwing, uint32_t, 4u>>);
 static_assert(std::is_swappable_v<small_vectors::static_vector<move_only_throwing, 4u>>);
 
+struct not_movable
+  { not_movable(not_movable &&) = delete; };
+
+static_assert(not small_vectors::concepts::vector_constraints<not_movable>);
+
 auto value_of(std::unique_ptr<int> const & element) -> int { return element != nullptr ? *element : moved_from_value; }
 
 auto value_of(move_only_throwing const & element) noexcept -> int { return element.value; }
