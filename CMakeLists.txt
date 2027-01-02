@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.31)
+# As a subproject the library needs CMake 4.3; a standalone build needs 4.4 (below, after project()).
+cmake_minimum_required(VERSION 4.3...4.5)
 
 include(cmake/extract_version.cmake)
 project(
@@ -6,6 +7,10 @@ project(
   VERSION ${small_vectors_version}
   LANGUAGES CXX
   HOMEPAGE_URL "https://github.com/arturbac/small_vectors")
+
+if(PROJECT_IS_TOP_LEVEL)
+  cmake_minimum_required(VERSION 4.4...4.5)
+endif()
 
 # The library has no modules
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
@@ -46,29 +51,32 @@ else()
   set(SMALL_VECTORS_ENABLE_UNIT_TESTS OFF)
 endif()
 
-# The library does not use cxx23_expected; the unit tests take it to check that the containers relocate its objects by
-# copying the memory. A project above gives its own version of expected and does not fetch it.
-option(
-  SMALL_VECTORS_FETCH_EXPECTED
-  "fetch cxx23_expected through CPM for the unit tests"
-  ${PROJECT_IS_TOP_LEVEL})
+# Options of the unit tests exist only in a standalone build: a project above gets no cache entries from them, and its
+# own variables of the same names do not change the build of the library.
 if(PROJECT_IS_TOP_LEVEL)
+  # The library does not use cxx23_expected; the unit tests take it to check that the containers relocate its objects
+  # by copying the memory.
+  option(
+    SMALL_VECTORS_FETCH_EXPECTED
+    "fetch cxx23_expected through CPM for the unit tests"
+    ON)
   add_feature_info(
     "SMALL_VECTORS_FETCH_EXPECTED"
     SMALL_VECTORS_FETCH_EXPECTED
     "fetch cxx23_expected through CPM for the unit tests")
-endif()
 
-# Measurement of the test coverage (clang source-based coverage); the preset clang-23-coverage turns it on.
-option(
-  SMALL_VECTORS_COVERAGE
-  "build the unit tests with clang coverage instrumentation and add the target coverage-report"
-  OFF)
-if(PROJECT_IS_TOP_LEVEL)
+  # Measurement of the test coverage (clang source-based coverage); the preset clang-23-coverage turns it on.
+  option(
+    SMALL_VECTORS_COVERAGE
+    "build the unit tests with clang coverage instrumentation and add the target coverage-report"
+    OFF)
   add_feature_info(
     "SMALL_VECTORS_COVERAGE"
     SMALL_VECTORS_COVERAGE
     "build the unit tests with clang coverage instrumentation and add the target coverage-report")
+else()
+  set(SMALL_VECTORS_FETCH_EXPECTED OFF)
+  set(SMALL_VECTORS_COVERAGE OFF)
 endif()
 if(SMALL_VECTORS_COVERAGE)
   if(NOT

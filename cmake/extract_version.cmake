@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.14) # Require at least CMake 3.14 for string(PREPEND ...)
+cmake_minimum_required(VERSION 4.3...4.5)
 
 cmake_path(SET small_vectors_version_h NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../include/small_vectors/version.h")
 # a change of the version in version.h configures the project again in an existing build directory

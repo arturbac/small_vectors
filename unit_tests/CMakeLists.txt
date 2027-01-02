@@ -148,6 +148,11 @@ add_test(
   NAME string_erase_contract_test
   COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:string_erase_contract> -DEXPECTED=invalid_element_access -P
           ${CMAKE_CURRENT_SOURCE_DIR}/contract/expect_abort.cmake)
+if(SMALL_VECTORS_COVERAGE)
+  set_tests_properties(string_erase_contract_test
+                       PROPERTIES ENVIRONMENT
+                                  "LLVM_PROFILE_FILE=${CMAKE_BINARY_DIR}/coverage/profraw/string_erase_contract-%m.profraw")
+endif()
 # replaces the global nothrow aligned operator new, so it has its own executable
 add_unittest(string_alloc_ut)
 add_unittest(ranges_ut)

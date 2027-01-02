@@ -33,13 +33,24 @@ jobs:
         shell: bash
     env:
       DEBIAN_FRONTEND: noninteractive
+      # CMake from the releases of Kitware; the sum is the line of cmake-<version>-SHA-256.txt for the archive
+      CMAKE_VERSION: "4.5.2"
+      CMAKE_SHA256: "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a"
       # clang takes the newest C++ library of gcc that it finds; the one of the matrix is given by name
       CXXFLAGS: ${{ matrix.compiler == 'clang' && format('--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/{0}', matrix.gcc) || '' }}
     steps:
     - name: Install gcc ${{ matrix.gcc }} and tools
       run: |
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends ca-certificates cmake git libboost-dev ninja-build wget g++-${{ matrix.gcc }}
+        apt-get install -y -qq --no-install-recommends ca-certificates git libboost-dev ninja-build wget g++-${{ matrix.gcc }}
+
+    - name: Install CMake ${{ env.CMAKE_VERSION }}
+      run: |
+        A=cmake-${CMAKE_VERSION}-linux-x86_64
+        wget -qO /tmp/$A.tar.gz https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/$A.tar.gz
+        echo "${CMAKE_SHA256}  /tmp/$A.tar.gz" | sha256sum -c -
+        tar -xzf /tmp/$A.tar.gz -C /opt
+        echo "/opt/$A/bin" >> "$GITHUB_PATH"
 
     - name: Install clang ${{ matrix.version }}
       if: matrix.compiler == 'clang'
