@@ -8,6 +8,7 @@
 #include <small_vectors/exceptdecl/nothrow_relocatable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
+#include <small_vectors/exceptdecl/nothrow_small_vector_swappable.h>
 #include <small_vectors/exceptdecl/nothrow_three_way_comparable_with.h>
 #include <small_vectors/algo/bound_leaning_lower_bound.h>
 #include <small_vectors/detail/adapter_iterator.h>
@@ -51,6 +52,9 @@ static_assert(exceptdecl::nothrow_relocatable_or_copyable<throwing_move_t>);
 static_assert(exceptdecl::nothrow_relocatable_or_copyable<throwing_copy_t>);
 static_assert(exceptdecl::nothrow_range_swappable<int>);
 static_assert(exceptdecl::nothrow_range_swappable<throwing_copy_t>);
+static_assert(exceptdecl::nothrow_small_vector_swappable<throwing_move_t, 0>);
+static_assert(exceptdecl::nothrow_small_vector_swappable<throwing_swap_t, 0>);
+static_assert(exceptdecl::nothrow_small_vector_swappable<throwing_copy_t, 4>);
 static_assert(exceptdecl::nothrow_relocatable_default_constructible<int>);
 static_assert(exceptdecl::nothrow_relocatable_default_constructible<relocatable_throwing_move_t>);
 static_assert(exceptdecl::nothrow_emplace_back_relocate<int, int>);
@@ -79,6 +83,8 @@ static_assert(not exceptdecl::nothrow_range_swappable<throwing_move_t>);
 static_assert(not exceptdecl::nothrow_range_swappable<throwing_swap_t>);
 // the move throws although the type is declared trivially relocatable, because the common part is swapped
 static_assert(not exceptdecl::nothrow_range_swappable<relocatable_throwing_move_t>);
+static_assert(not exceptdecl::nothrow_small_vector_swappable<throwing_move_t, 4>);
+static_assert(not exceptdecl::nothrow_small_vector_swappable<throwing_swap_t, 4>);
 static_assert(not exceptdecl::nothrow_relocatable_default_constructible<throwing_move_t>);
 static_assert(not exceptdecl::nothrow_relocatable_default_constructible<throwing_default_t>);
 static_assert(not exceptdecl::nothrow_emplace_back_relocate<throwing_from_int_t, int>);
@@ -204,8 +210,7 @@ consteval auto emplace_back_noexcept() -> bool
   {
   namespace detail = small_vectors::detail;
   return noexcept(detail::push_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
-         and noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
-         and noexcept(small_vectors::emplace_back(std::declval<static_vector_t<T> &>(), std::declval<Args>()...));
+         and noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...));
   }
 
 template<typename T, typename... Args>
@@ -213,8 +218,7 @@ consteval auto any_emplace_back_noexcept() -> bool
   {
   namespace detail = small_vectors::detail;
   return noexcept(detail::push_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
-         or noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...))
-         or noexcept(small_vectors::emplace_back(std::declval<static_vector_t<T> &>(), std::declval<Args>()...));
+         or noexcept(detail::emplace_back(std::declval<small_vector_t<T> &>(), std::declval<Args>()...));
   }
 
 template<typename T, typename... Args>
@@ -225,6 +229,10 @@ consteval auto static_vector_emplace_noexcept() -> bool
   return noexcept(small_vectors::emplace_back<vector_tune_e::unchecked>(
            std::declval<static_vector_t<T> &>(), std::declval<Args>()...
          ))
+         and noexcept(small_vectors::emplace_back<vector_tune_e::checked>(
+           std::declval<static_vector_t<T> &>(), std::declval<Args>()...
+         ))
+         and noexcept(std::declval<static_vector_t<T> &>().emplace_back(std::declval<Args>()...))
          and noexcept(small_vectors::emplace<vector_tune_e::unchecked>(
            std::declval<static_vector_t<T> &>(), std::declval<iterator>(), std::declval<Args>()...
          ))
@@ -306,6 +314,22 @@ static_assert(not noexcept(small_vectors::emplace<small_vectors::vector_tune_e::
   std::declval<static_vector_t<throwing_move_assign_t>::iterator>(),
   throwing_move_assign_t{}
 )));
+
+// a static_vector does not relocate, so a throwing move does not take the noexcept of emplace_back away
+static_assert(noexcept(small_vectors::emplace_back<small_vectors::vector_tune_e::checked>(
+  std::declval<static_vector_t<throwing_move_t> &>(), std::declval<throwing_move_t const &>()
+)));
+static_assert(
+  noexcept(std::declval<static_vector_t<throwing_move_t> &>().emplace_back(std::declval<throwing_move_t const &>()))
+);
+static_assert(not noexcept(small_vectors::emplace_back<small_vectors::vector_tune_e::checked>(
+  std::declval<static_vector_t<throwing_from_int_t> &>(), int{}
+)));
+// without the buffer swap exchanges only the pointers, so the throwing move of the element does not matter
+static_assert(noexcept(std::declval<small_vectors::small_vector<throwing_move_t, uint32_t, 0> &>()
+                         .swap(std::declval<small_vectors::small_vector<throwing_move_t, uint32_t, 0> &>())));
+static_assert(not noexcept(std::declval<small_vector_t<throwing_move_t> &>()
+                             .swap(std::declval<small_vector_t<throwing_move_t> &>())));
 
 static_assert(static_vector_insert_noexcept<int, int>());
 static_assert(not static_vector_insert_noexcept<throwing_from_int_t, int>());

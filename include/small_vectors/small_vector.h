@@ -27,6 +27,7 @@
 #include <small_vectors/exceptdecl/nothrow_range_swappable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
+#include <small_vectors/exceptdecl/nothrow_small_vector_swappable.h>
 
 #include <span>
 #include <initializer_list>
@@ -386,7 +387,7 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr auto shrink_to_fit() -> vector_outcome_e { return detail::shrink_to_fit(*this); }
 
-  inline constexpr void swap(small_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+  inline constexpr void swap(small_vector & b) noexcept(exceptdecl::nothrow_small_vector_swappable<value_type, N>)
     requires std::movable<value_type>
     { storage_.swap(b.storage_); }
   };

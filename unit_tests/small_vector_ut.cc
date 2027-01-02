@@ -3180,6 +3180,48 @@ static boost::ut::suite small_vector_swap_mixed = []
   };
 };
 
+// swap of vectors without a buffer exchanges only the pointers and the sizes, so it is noexcept also for an element
+// with a throwing move, and the move of the element is not called
+static boost::ut::suite small_vector_no_buffer_swap = []
+{
+  using namespace boost::ut;
+
+  "no_buffer_swap_throwing_move"_test = []
+  {
+    using element_type = exceptdecl_test_types::throwing_move_t;
+    using vector_type = small_vectors::small_vector<element_type, uint32_t, 0u>;
+    static_assert(not std::is_nothrow_move_constructible_v<element_type>);
+    static_assert(noexcept(std::declval<vector_type &>().swap(std::declval<vector_type &>())));
+
+    auto const fill{[](vector_type & vec, int first, int count)
+                    {
+                      for(int index{}; index != count; ++index)
+                        {
+                        element_type element;
+                        element.value = first + index;
+                        vec.push_back(element);
+                        }
+                    }};
+    auto const values_of{
+      [](vector_type const & vec) -> std::vector<int>
+      {
+        std::vector<int> result;
+        for(element_type const & element: vec)
+          result.emplace_back(element.value);
+        return result;
+      }
+    };
+
+    vector_type left;
+    fill(left, 0, 2);
+    vector_type right;
+    fill(right, 100, 5);
+    left.swap(right);
+    expect(values_of(left) == std::vector<int>{100, 101, 102, 103, 104}) << "size of left " << left.size();
+    expect(values_of(right) == std::vector<int>{0, 1}) << "size of right " << right.size();
+  };
+};
+
 // regression: move assignment to an empty small_vector without a buffer kept its allocation only when the old size
 // was not zero, the storage of a vector emptied by clear() was lost; LeakSanitizer reports it at the end of the program
 static boost::ut::suite small_vector_no_buffer_move_assign_empty = []

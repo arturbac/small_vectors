@@ -26,7 +26,6 @@
 #include <small_vectors/detail/vector_func.h>
 #include <small_vectors/exceptdecl/nothrow_emplace.h>
 #include <small_vectors/exceptdecl/nothrow_emplace_back.h>
-#include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
 #include <small_vectors/exceptdecl/nothrow_insert.h>
 #include <small_vectors/exceptdecl/nothrow_range_swappable.h>
 #include <small_vectors/exceptdecl/nothrow_relocatable.h>
@@ -501,12 +500,9 @@ inline constexpr void
 ///         else it returns \ref static_vector_outcome_e::no_error
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::checked)
-inline constexpr vector_outcome_e emplace_back(
-  static_vector<V, N> & vec, Args &&... args
-) noexcept(exceptdecl::nothrow_emplace_back_relocate<V, Args...>)
-  {
-  return detail::emplace_back(vec, std::forward<Args>(args)...);
-  }
+inline constexpr vector_outcome_e
+  emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<V, Args...>)
+  { return detail::emplace_back(vec, std::forward<Args>(args)...); }
 
 ///\brief Appends a new element to the end of the container
 ///\throws std::bad_alloc when the container is full, the container stays unchanged
