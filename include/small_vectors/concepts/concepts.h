@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <iterator>
 
-namespace small_vectors::inline v3_3::concepts
+namespace small_vectors::inline v5_0::concepts
   {
 using std::convertible_to;
 
@@ -65,6 +65,21 @@ template<class T, class... Args>
 inline constexpr bool is_nothrow_copy_constr_and_constr_v
   = std::is_nothrow_constructible_v<T, Args...> && std::is_nothrow_copy_constructible_v<T>;
 
+///\brief default for types without an own declaration: nothing to skip after a move
+///\details the exact match `T const *` wins over the conversion of a pointer to a derived class into a pointer to its
+/// base, so a derived class does not take the declaration of its base over; an own declaration for a type and a more
+/// specialized template, for example for `small_vector<V, S, N> const *`, win over this one
+template<typename T>
+consteval bool adl_decl_trivially_destructible_after_move(T const *)
+  { return false; }
+
+///\brief default for types without an own declaration: no relocation by copying the memory
+///\details the exact match `T const *` wins over the conversion of a pointer to a derived class into a pointer to its
+/// base, so a derived class, for example with a pointer into itself, does not take the declaration of its base over
+template<typename T>
+consteval bool adl_decl_trivially_relocatable(T const *)
+  { return false; }
+
 ///\brief explicit declared relocation capable
 template<typename T>
 concept explicit_trivially_destructible_after_move = requires(T const * value) {
@@ -76,14 +91,41 @@ template<typename T>
 concept trivially_destructible_after_move
   = explicit_trivially_destructible_after_move<T> || std::is_trivially_destructible_v<T>;
 
+///\brief explicit declared relocation by copying the memory, the declaration is found by argument dependent lookup
+///\details declare `consteval bool adl_decl_trivially_relocatable(T const *)` in the namespace of T before the first
+/// use of T in a vector; a wrong declaration on a type that points into itself breaks its data after a relocation; a
+/// class derived from T needs its own declaration
+template<typename T>
+concept explicit_trivially_relocatable = requires(T const * value) {
+  { adl_decl_trivially_relocatable(value) } -> std::same_as<bool>;
+  requires adl_decl_trivially_relocatable(static_cast<T const *>(nullptr));
+};
+
+///\brief relocation by copying the memory: trivial members, the marker of the type or the old clang builtin
+///\details the old builtin __is_trivially_relocatable stays, because the new __builtin_is_cpp_trivially_relocatable has
+/// other rules and would take the fast path from the containers; its deprecation warning is silenced only here
 template<typename T>
 concept is_trivially_relocatable =
   // !std::is_volatile_v<std::remove_all_extents_t<T>> // && (relocatable_tag<std::remove_all_extents_t<T>>::value(0) ||
   (std::is_trivially_move_constructible_v<std::remove_all_extents_t<T>>
    && std::is_trivially_move_assignable_v<std::remove_all_extents_t<T>>
    && std::is_trivially_destructible_v<std::remove_all_extents_t<T>>)
+  || explicit_trivially_relocatable<std::remove_all_extents_t<T>>
+#if defined(__has_builtin)
 #if __has_builtin(__is_trivially_relocatable)
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-builtins"
+#endif
   || __is_trivially_relocatable(std::remove_all_extents_t<T>)
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+#else
+// without the old builtin the trivial members and the marker decide
+#endif
+#else
+// without __has_builtin the trivial members and the marker decide
 #endif
   ;
 template<class T, class... Args>
@@ -244,4 +286,4 @@ template<typename T>
 concept has_bitwise_or_assign = requires(T a, T const & b) {
   { a |= b } -> same_as_any_of<T &, T const &>;
 };
-  }  // namespace small_vectors::inline v3_3::concepts
+  }  // namespace small_vectors::inline v5_0::concepts

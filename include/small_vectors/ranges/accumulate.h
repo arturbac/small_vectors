@@ -6,7 +6,7 @@
 #include <iterator>
 #include <ranges>
 
-namespace small_vectors::inline v3_3::ranges
+namespace small_vectors::inline v5_0::ranges
   {
 struct accumulate_t
   {
@@ -48,4 +48,4 @@ struct accumulate_t
   };
 
 inline constexpr accumulate_t accumulate;
-  }  // namespace small_vectors::inline v3_3::ranges
+  }  // namespace small_vectors::inline v5_0::ranges

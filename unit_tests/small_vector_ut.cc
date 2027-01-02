@@ -1,4 +1,7 @@
 #include <small_vectors/small_vector.h>
+#include <small_vectors/static_vector.h>
+#include <small_vectors/basic_string.h>
+#include <small_vectors/relocatable/std/vector.h>
 
 // same gcc can fail building consteval complicated code, ex on ubuntu it reports nonsense while on gentoo there is no
 // problem at all
@@ -7,8 +10,169 @@
 #endif
 
 #include <unit_test_core.h>
+#include <exceptdecl_test_types.h>
 // #include <small_vectors/detail/gdb_pretty_printer.h>
 #include <iostream>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <stdexcept>
+#include <type_traits>
+#include <memory>
+#include <utility>
+#include <array>
+#include <iterator>
+
+// Values of concepts::is_trivially_relocatable: the old clang builtin stays and the marker
+// adl_decl_trivially_relocatable adds the vectors and strings of the library, also in gcc and also vectors without
+// a buffer. A type that holds a vector as a member does not get the marker, so there the old builtin decides.
+namespace relocation_trait
+  {
+#if defined(__has_builtin)
+#if __has_builtin(__is_trivially_relocatable)
+inline constexpr bool old_builtin{true};
+#else
+inline constexpr bool old_builtin{false};
+#endif
+#else
+inline constexpr bool old_builtin{false};
+#endif
+
+using small_vectors::concepts::is_trivially_relocatable;
+
+struct plain
+  {
+  int a;
+  double b;
+  };
+
+// own move constructor, relocatable only for the old clang builtin through trivial_abi
+struct [[clang::trivial_abi]] abi_own_move
+  {
+  int value{};
+
+  abi_own_move() = default;
+
+  abi_own_move(abi_own_move && other) noexcept : value{other.value} {}
+
+  abi_own_move(abi_own_move const &) = delete;
+
+  auto operator=(abi_own_move && other) noexcept -> abi_own_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(abi_own_move const &) -> abi_own_move & = delete;
+
+  ~abi_own_move() {}
+  };
+
+// move constructor that may throw, relocatable only for the old clang builtin through trivial_abi
+struct [[clang::trivial_abi]] abi_throwing_move
+  {
+  int value{};
+
+  abi_throwing_move() = default;
+
+  abi_throwing_move(abi_throwing_move && other) : value{other.value} {}
+
+  abi_throwing_move(abi_throwing_move const &) = delete;
+
+  auto operator=(abi_throwing_move && other) -> abi_throwing_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(abi_throwing_move const &) -> abi_throwing_move & = delete;
+
+  ~abi_throwing_move() {}
+  };
+
+// type of a user marked as relocatable, its move constructor may throw
+struct marked_throwing_move
+  {
+  int value{};
+
+  marked_throwing_move() = default;
+
+  marked_throwing_move(marked_throwing_move && other) : value{other.value} {}
+
+  marked_throwing_move(marked_throwing_move const &) = delete;
+
+  auto operator=(marked_throwing_move && other) -> marked_throwing_move &
+    {
+    value = other.value;
+    return *this;
+    }
+
+  auto operator=(marked_throwing_move const &) -> marked_throwing_move & = delete;
+
+  ~marked_throwing_move() {}
+  };
+
+consteval auto adl_decl_trivially_relocatable(marked_throwing_move const *) -> bool { return true; }
+
+struct with_static_vector
+  {
+  small_vectors::static_vector<int, 4> values;
+  int other;
+  };
+
+struct with_small_vector
+  {
+  small_vectors::small_vector<int, uint32_t> values;
+  int other;
+  };
+
+template<typename value_type>
+using static_type = small_vectors::static_vector<value_type, 4>;
+// explicit buffer: the default one is empty for large elements such as std::string
+template<typename value_type>
+using small_type = small_vectors::small_vector<value_type, uint32_t, 4u>;
+template<typename value_type>
+using no_buffer_type = small_vectors::small_vector<value_type, uint32_t, 0u>;
+
+static_assert(is_trivially_relocatable<int>);
+static_assert(is_trivially_relocatable<plain>);
+static_assert(is_trivially_relocatable<abi_own_move> == old_builtin);
+static_assert(is_trivially_relocatable<marked_throwing_move>);
+
+static_assert(is_trivially_relocatable<static_type<int>>);
+static_assert(is_trivially_relocatable<small_type<int>>);
+static_assert(is_trivially_relocatable<no_buffer_type<int>>);
+static_assert(is_trivially_relocatable<static_type<static_type<int>>>);
+static_assert(is_trivially_relocatable<small_type<marked_throwing_move>>);
+static_assert(is_trivially_relocatable<small_type<abi_own_move>> == old_builtin);
+static_assert(is_trivially_relocatable<no_buffer_type<std::string>>);
+static_assert(is_trivially_relocatable<small_vectors::string>);
+static_assert(is_trivially_relocatable<small_vectors::static_string<8>>);
+
+static_assert(not is_trivially_relocatable<std::string>);
+static_assert(not is_trivially_relocatable<std::vector<int>>);
+static_assert(not is_trivially_relocatable<std::unique_ptr<int>>);
+static_assert(not is_trivially_relocatable<static_type<std::string>>);
+static_assert(not is_trivially_relocatable<small_type<std::string>>);
+
+static_assert(is_trivially_relocatable<with_static_vector> == old_builtin);
+static_assert(is_trivially_relocatable<with_small_vector> == old_builtin);
+
+// the move constructor takes the relocation into account, as the move assignment does
+static_assert(std::is_nothrow_move_constructible_v<static_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<small_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<no_buffer_type<marked_throwing_move>>);
+static_assert(std::is_nothrow_move_constructible_v<static_type<abi_throwing_move>> == old_builtin);
+static_assert(std::is_nothrow_move_constructible_v<small_type<abi_throwing_move>> == old_builtin);
+static_assert(
+  std::is_nothrow_move_constructible_v<static_type<abi_throwing_move>>
+  == std::is_nothrow_move_assignable_v<static_type<abi_throwing_move>>
+);
+static_assert(
+  std::is_nothrow_move_constructible_v<small_type<abi_throwing_move>>
+  == std::is_nothrow_move_assignable_v<small_type<abi_throwing_move>>
+);
+  }  // namespace relocation_trait
 
 namespace small_vectors
   {
@@ -431,10 +595,7 @@ int main()
     result |= run_constexpr_test_dual<consteval_test_type_list_2, constexpr_size_type_traits_list>(fn_size);
     result |= run_constexpr_test_dual<consteval_test_type_list_2, constexpr_size_type_traits_list>(fn_0);
   };
-  static_assert(
-    concepts::is_trivially_relocatable<small_vector<int64_t, uint32_t, 10u>>
-    == __has_builtin(__is_trivially_relocatable)
-  );
+  static_assert(concepts::is_trivially_relocatable<small_vector<int64_t, uint32_t, 10u>>);
   static_assert(
     concepts::is_trivially_relocatable<small_vector<non_trivial, uint32_t, 10u>>
     == __has_builtin(__is_trivially_relocatable)
@@ -915,21 +1076,22 @@ int main()
       st v;
       reserve(v, 4);
       insert(v, begin(v), begin(test_values), std::next(begin(test_values), int(capacity(v))));
-      require_throw<std::runtime_error>([&v, &throwing]() { insert(v, v.begin(), begin(throwing), end(throwing)); });
+      tr |= require_throw<std::runtime_error>([&v, &throwing]()
+                                              { insert(v, v.begin(), begin(throwing), end(throwing)); });
 
-      require_throw<std::runtime_error>(
+      tr |= require_throw<std::runtime_error>(
         [&v, &throwing]()
         { insert(v, v.begin(), std::make_move_iterator(begin(throwing)), std::make_move_iterator(end(throwing))); }
       );
       v.front().set_value(128);
-      require_throw<std::runtime_error>([&v, &test_values]()
-                                        { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
+      tr |= require_throw<std::runtime_error>(
+        [&v, &test_values]() { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
       );
 
       v.front().set_value(0);
       v.back().set_value(128);
-      require_throw<std::runtime_error>([&v, &test_values]()
-                                        { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
+      tr |= require_throw<std::runtime_error>(
+        [&v, &test_values]() { insert(v, v.begin(), begin(test_values), std::next(begin(test_values), 10)); }
       );
       return tr;
     };
@@ -1066,16 +1228,16 @@ int main()
       st v;
       reserve(v, 4);
       insert(v, begin(v), begin(test_values), std::next(begin(test_values), int(capacity(v))));
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), value_type{128}); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), value_type{128}); });
 
       value_type const tst{128};
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), tst); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), tst); });
       v.front().set_value(128);
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
 
       v.front().set_value(0);
       v.back().set_value(128);
-      require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
+      tr |= require_throw<std::runtime_error>([&]() { emplace(v, v.begin(), 1); });
       return tr;
     };
 
@@ -2189,11 +2351,11 @@ int main()
         insert(vec, begin(vec), begin(expected), end(expected));
         reserve(vec, 2 * first_growth);
         tr |= constexpr_test(size(vec) == first_growth) | constexpr_test(capacity(vec) == 2 * first_growth)
-              | constexpr_test(equal(vec, expected));
+              | constexpr_test(free_space(vec) == first_growth) | constexpr_test(equal(vec, expected));
         auto res = shrink_to_fit(vec);
         tr |= constexpr_test(res == no_error) | constexpr_test(size(vec) == first_growth)
               | constexpr_test(capacity(vec) == first_growth) | constexpr_test(vec.active_storage() == dynamic)
-              | constexpr_test(equal(vec, expected));
+              | constexpr_test(free_space(vec) == 0u) | constexpr_test(equal(vec, expected));
         }
       if constexpr(expected_istorage(capacity_req) == buffered)
         {
@@ -2467,3 +2629,1023 @@ int main()
   return result ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
+
+// regression: an insert count larger than size_type can hold was truncated and only a part was inserted
+static boost::ut::suite small_vector_insert_count = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint8_t>;
+
+  "insert_count_over_size_type"_test = []
+  {
+    std::vector<int> source;
+    source.resize(300u, 7);
+    for(bool const at_end: {false, true})
+      {
+      vector_type vec;
+      for(int value{}; value != 100; ++value)
+        vec.emplace_back(value);
+      auto const itpos{at_end ? vec.cend() : vec.cbegin()};
+      expect(throws<std::bad_alloc>([&vec, &itpos, &source] { vec.insert(itpos, source.begin(), source.end()); }))
+        << "at end " << at_end;
+      expect(vec.size() == 100u) << "at end " << at_end << ", size " << unsigned(vec.size());
+      expect(vec.front() == 0 and vec.back() == 99) << "at end " << at_end << ", elements changed";
+      }
+  };
+};
+
+// regression: assignment of a vector to itself cleared it or left it in a broken state
+static boost::ut::suite small_vector_self_assignment = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint32_t>;
+
+  auto make_vector{
+    [](int count) -> vector_type
+    {
+      vector_type vec;
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      return vec;
+    }
+  };
+
+  "self_copy_assignment"_test = [&make_vector]
+  {
+    for(int const count: {2, 100})
+      {
+      vector_type vec{make_vector(count)};
+      vector_type const & alias{vec};
+      vec = alias;
+      expect(std::ranges::equal(vec, make_vector(count))) << "count " << count << ", size " << vec.size();
+      }
+  };
+
+  "self_move_assignment"_test = [&make_vector]
+  {
+    for(int const count: {2, 100})
+      {
+      vector_type vec{make_vector(count)};
+      vector_type & alias{vec};
+      vec = std::move(alias);
+      expect(vec.size() <= vec.capacity()) << "count " << count << ", size " << vec.size();
+      expect(std::ranges::equal(vec, make_vector(count))) << "count " << count << ", size " << vec.size();
+      }
+  };
+};
+
+// regression: assignment to itself of a small_vector without a buffer released or destroyed its elements
+static boost::ut::suite small_vector_no_buffer_self_assignment = []
+{
+  using namespace boost::ut;
+  using vector_type = small_vectors::small_vector<int, uint32_t, 0u>;
+  static_assert(vector_type::buffered_capacity() == 0u);
+
+  auto make_vector{
+    [](int count) -> vector_type
+    {
+      vector_type vec;
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      return vec;
+    }
+  };
+
+  "no_buffer_self_copy_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector(10)};
+    vector_type const & alias{vec};
+    vec = alias;
+    expect(std::ranges::equal(vec, make_vector(10))) << "size " << vec.size();
+  };
+
+  "no_buffer_self_move_assignment"_test = [&make_vector]
+  {
+    vector_type vec{make_vector(10)};
+    vector_type & alias{vec};
+    vec = std::move(alias);
+    expect(vec.size() <= vec.capacity()) << "size " << vec.size();
+    expect(std::ranges::equal(vec, make_vector(10))) << "size " << vec.size();
+  };
+};
+
+// regression: copy assignment released the dynamic buffer and kept the freed pointer when the copy threw
+namespace
+  {
+struct copy_throws_at_count
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  int value{};
+
+  // no default constructor: std::is_nothrow_constructible_v stays false, the defect of uninitialized_copy_n
+  // (noexcept from the default constructor, issue uninitialized-copy-noexcept) does not hide this one
+
+  explicit copy_throws_at_count(int v) noexcept : value{v} {}
+
+  copy_throws_at_count(copy_throws_at_count const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"copy_throws_at_count"};
+    --copies_left;
+    }
+
+  auto operator=(copy_throws_at_count const & rh) noexcept -> copy_throws_at_count & = default;
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_assign_copy_throw = []
+{
+  using namespace boost::ut;
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               auto make_vector{
+                 [](std::size_t count) -> vector_type
+                 {
+                   copy_throws_at_count::copies_left = 1'000'000;
+                   vector_type vec;
+                   for(std::size_t index{}; index != count; ++index)
+                     vec.emplace_back(static_cast<int>(index));
+                   return vec;
+                 }
+               };
+                 {
+                 vector_type vec{make_vector(vector_type::buffered_capacity() + 2u)};
+                 vector_type const source{make_vector(vec.capacity() + 5u)};
+                 copy_throws_at_count::copies_left = 3;
+                 expect(throws<std::runtime_error>([&vec, &source] { vec = source; }))
+                   << "buffered capacity " << vector_type::buffered_capacity();
+                 expect(vec.empty()) << "size " << vec.size();
+                 // vec is destroyed here, with a freed pointer the second release is reported by AddressSanitizer
+                 }
+             }};
+
+  "assign_copy_throw_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<copy_throws_at_count, uint32_t, 4u>>{}); };
+
+  "assign_copy_throw_no_buffer"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<copy_throws_at_count, uint32_t, 0u>>{}); };
+};
+
+// regression: copy of elements was noexcept by the default constructor, a throwing copy ended the program
+namespace
+  {
+struct nothrow_default_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_default_throwing_copy() noexcept { ++alive; }
+
+  nothrow_default_throwing_copy(nothrow_default_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_default_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  auto operator=(nothrow_default_throwing_copy const & rh) noexcept -> nothrow_default_throwing_copy & = default;
+
+  ~nothrow_default_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_copy_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_default_throwing_copy;
+  static_assert(std::is_nothrow_default_constructible_v<element_type>);
+  static_assert(not std::is_nothrow_copy_constructible_v<element_type>);
+  static_assert(not noexcept(small_vectors::detail::uninitialized_copy_n(
+    std::declval<element_type const *>(), 1u, std::declval<element_type *>()
+  )));
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               element_type::copies_left = 1'000'000;
+               vector_type source;
+               for(int index{}; index != 8; ++index)
+                 source.emplace_back();
+               int const alive_before{element_type::alive};
+
+               element_type::copies_left = 3;
+               expect(throws<std::runtime_error>([&source] { vector_type const copy{source}; }))
+                 << "copy constructor, buffered capacity " << vector_type::buffered_capacity();
+               expect(element_type::alive == alive_before) << "copy constructor, alive " << element_type::alive;
+
+               element_type::copies_left = 1'000'000;
+               vector_type target;
+               target.emplace_back();
+               int const alive_target{element_type::alive};
+               element_type::copies_left = 3;
+               expect(throws<std::runtime_error>([&source, &target] { target = source; }))
+                 << "copy assignment, buffered capacity " << vector_type::buffered_capacity();
+               expect(element_type::alive <= alive_target) << "copy assignment, alive " << element_type::alive;
+             }};
+
+  "copy_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "copy_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// regression: insert from lvalue iterators was noexcept by the move constructor of the element while it copies the
+// elements, a throwing copy ended the program
+namespace
+  {
+struct nothrow_move_throwing_copy
+  {
+  // number of copies that succeed before the next one throws, set by the test
+  static inline int copies_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  nothrow_move_throwing_copy() noexcept { ++alive; }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy const & rh) : value{rh.value}
+    {
+    if(copies_left == 0)
+      throw std::runtime_error{"nothrow_move_throwing_copy"};
+    --copies_left;
+    ++alive;
+    }
+
+  nothrow_move_throwing_copy(nothrow_move_throwing_copy && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(nothrow_move_throwing_copy const & rh) noexcept -> nothrow_move_throwing_copy & = default;
+  auto operator=(nothrow_move_throwing_copy && rh) noexcept -> nothrow_move_throwing_copy & = default;
+
+  ~nothrow_move_throwing_copy() { --alive; }
+  };
+  }  // namespace
+
+static boost::ut::suite small_vector_insert_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = nothrow_move_throwing_copy;
+  static_assert(std::is_nothrow_move_constructible_v<element_type>);
+  static_assert(not std::is_nothrow_copy_constructible_v<element_type>);
+
+  auto check{[]<typename vector_type>(std::type_identity<vector_type>)
+             {
+               using const_iterator = typename vector_type::const_iterator;
+               expect(
+                 not noexcept(small_vectors::detail::insert(
+                   std::declval<vector_type &>(),
+                   std::declval<const_iterator>(),
+                   std::declval<element_type *>(),
+                   std::declval<element_type *>()
+                 ))
+               ) << "insert from lvalue iterators is noexcept";
+               expect(
+                 noexcept(small_vectors::detail::insert(
+                   std::declval<vector_type &>(),
+                   std::declval<const_iterator>(),
+                   std::declval<std::move_iterator<element_type *>>(),
+                   std::declval<std::move_iterator<element_type *>>()
+                 ))
+               ) << "insert from move iterators is not noexcept";
+
+               element_type::copies_left = 1'000'000;
+               std::array<element_type, 4> small_source{};
+               std::array<element_type, 40> large_source{};
+               vector_type vec;
+               vec.emplace_back();
+               vec.emplace_back();
+               int const alive_before{element_type::alive};
+
+               // with the buffered capacity the new elements fit into the free space, the second copy throws
+               element_type::copies_left = 1;
+               expect(
+                 throws<std::runtime_error>([&vec, &small_source]
+                                            { vec.insert(vec.begin(), small_source.begin(), small_source.end()); })
+               ) << "insert in free space, buffered capacity "
+                 << vector_type::buffered_capacity();
+               expect(vec.size() == 2u) << "insert in free space, size " << vec.size();
+               expect(element_type::alive == alive_before) << "insert in free space, alive " << element_type::alive;
+
+               // the new elements need a new storage, the fourth copy throws
+               element_type::copies_left = 3;
+               expect(
+                 throws<std::runtime_error>([&vec, &large_source]
+                                            { vec.insert(vec.end(), large_source.begin(), large_source.end()); })
+               ) << "insert with reallocation, buffered capacity "
+                 << vector_type::buffered_capacity();
+               expect(vec.size() == 2u) << "insert with reallocation, size " << vec.size();
+               expect(element_type::alive == alive_before) << "insert with reallocation, alive " << element_type::alive;
+             }};
+
+  "insert_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "insert_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// regression: insert from iterators and emplace in the free space assign the elements that they shift, while their
+// noexcept came only from the construction, a throwing assignment ended the program
+static boost::ut::suite small_vector_insert_assign_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = exceptdecl_test_types::counted_throwing_assign_t;
+
+  auto check{
+    []<typename vector_type>(std::type_identity<vector_type>)
+    {
+      element_type::assignments_left = 1'000'000;
+      std::array<element_type, 4> source{};
+      vector_type vec;
+      // the free space for all cases, the reallocation does not assign
+      vec.reserve(16u);
+      int const alive_outside{element_type::alive};
+      auto refill{[&vec](int count)
+                  {
+                    vec.clear();
+                    for(int index{}; index != count; ++index)
+                      vec.emplace_back();
+                  }};
+
+      // fewer new elements than the elements behind the position: std::move_backward throws
+      refill(4);
+      element_type::assignments_left = 0;
+      expect(
+        throws<std::runtime_error>([&vec, &source]
+                                   { vec.insert(vec.begin(), source.begin(), std::next(source.begin(), 2)); })
+      ) << "insert of 2 before 4, buffered capacity "
+        << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "insert of 2 before 4, alive " << element_type::alive << " size " << vec.size();
+
+      // more new elements than the elements behind the position: std::copy throws
+      element_type::assignments_left = 1'000'000;
+      refill(2);
+      element_type::assignments_left = 0;
+      expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.begin(), source.begin(), source.end()); }))
+        << "insert of 4 before 2, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "insert of 4 before 2, alive " << element_type::alive << " size " << vec.size();
+
+      // emplace before elements: std::move_backward throws
+      element_type::assignments_left = 1'000'000;
+      refill(4);
+      element_type::assignments_left = 0;
+      expect(throws<std::runtime_error>([&vec] { vec.emplace(vec.begin()); }))
+        << "emplace before 4, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_outside + static_cast<int>(vec.size()))
+        << "emplace before 4, alive " << element_type::alive << " size " << vec.size();
+      element_type::assignments_left = 1'000'000;
+    }
+  };
+
+  "insert_assign_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "insert_assign_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// noexcept of detail::insert, detail::emplace and detail::emplace_unchecked: inside the domain (every operation
+// noexcept) and outside it (one test type per operation of the condition that can throw)
+namespace insert_assign_noexcept_types
+  {
+template<typename element_type>
+using vector_t = small_vectors::small_vector<element_type, uint32_t, 16u>;
+
+template<typename element_type, typename source_iterator>
+inline constexpr bool insert_noexcept = noexcept(small_vectors::detail::insert(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<source_iterator>(),
+  std::declval<source_iterator>()
+));
+
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_noexcept = noexcept(small_vectors::detail::emplace(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<Args>()...
+));
+
+template<typename element_type, typename... Args>
+inline constexpr bool emplace_unchecked_noexcept = noexcept(small_vectors::detail::emplace_unchecked(
+  std::declval<vector_t<element_type> &>(),
+  std::declval<typename vector_t<element_type>::const_iterator>(),
+  std::declval<Args>()...
+));
+
+using namespace exceptdecl_test_types;
+
+static_assert(insert_noexcept<int, int *>);
+static_assert(insert_noexcept<int, std::move_iterator<int *>>);
+static_assert(insert_noexcept<throwing_copy_assign_t, std::move_iterator<throwing_copy_assign_t *>>);
+static_assert(not insert_noexcept<throwing_copy_assign_t, throwing_copy_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_assign_t, throwing_move_assign_t *>);
+static_assert(not insert_noexcept<throwing_move_t, throwing_move_t *>);
+static_assert(not insert_noexcept<counted_throwing_assign_t, counted_throwing_assign_t *>);
+static_assert(not insert_noexcept<counted_throwing_assign_t, std::move_iterator<counted_throwing_assign_t *>>);
+
+static_assert(emplace_noexcept<int, int>);
+static_assert(emplace_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_noexcept<throwing_move_t>);
+static_assert(not emplace_noexcept<throwing_from_int_t, int>);
+static_assert(not emplace_noexcept<counted_throwing_assign_t>);
+
+static_assert(emplace_unchecked_noexcept<int, int>);
+static_assert(emplace_unchecked_noexcept<throwing_copy_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_assign_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_move_t>);
+static_assert(not emplace_unchecked_noexcept<throwing_from_int_t, int>);
+static_assert(not emplace_unchecked_noexcept<counted_throwing_assign_t>);
+  }  // namespace insert_assign_noexcept_types
+
+// regression: swap of a buffered vector with a dynamic one copied the elements without destroying the originals,
+// and a throwing copy lost the dynamic storage and left the old size at an empty buffer
+namespace
+  {
+struct swap_counted
+  {
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  explicit swap_counted(int v) noexcept : value{v} { ++alive; }
+
+  swap_counted(swap_counted const & rh) noexcept : value{rh.value} { ++alive; }
+
+  swap_counted(swap_counted && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(swap_counted const & rh) noexcept -> swap_counted & = default;
+  auto operator=(swap_counted && rh) noexcept -> swap_counted & = default;
+
+  ~swap_counted() { --alive; }
+  };
+
+template<typename vector_type>
+auto values_of(vector_type const & vec) -> std::vector<int>
+  {
+  std::vector<int> result;
+  for(auto const & element: vec)
+    result.emplace_back(element.value);
+  return result;
+  }
+
+template<typename vector_type>
+auto make_swap_vector(int first, int count) -> vector_type
+  {
+  vector_type vec;
+  for(int index{}; index != count; ++index)
+    {
+    vec.emplace_back();
+    vec.back().value = first + index;
+    }
+  return vec;
+  }
+  }  // namespace
+
+static boost::ut::suite small_vector_swap_mixed = []
+{
+  using namespace boost::ut;
+
+  "swap_mixed_destroys_originals"_test = []
+  {
+    using vector_type = small_vectors::small_vector<swap_counted, uint32_t, 4u>;
+    std::vector<int> const small_values{0, 1, 2};
+    std::vector<int> const large_values{100, 101, 102, 103, 104, 105};
+      {
+      vector_type buffered;
+      for(int const value: small_values)
+        buffered.emplace_back(value);
+      vector_type dynamic;
+      for(int const value: large_values)
+        dynamic.emplace_back(value);
+      int const alive_before{swap_counted::alive};
+      expect(alive_before == 9) << "alive before " << alive_before;
+
+      // left buffered, right dynamic
+      buffered.swap(dynamic);
+      expect(swap_counted::alive == alive_before) << "buffered.swap(dynamic), alive " << swap_counted::alive;
+      expect(values_of(buffered) == large_values) << "buffered.swap(dynamic), size of left " << buffered.size();
+      expect(values_of(dynamic) == small_values) << "buffered.swap(dynamic), size of right " << dynamic.size();
+
+      // left dynamic, right buffered
+      buffered.swap(dynamic);
+      expect(swap_counted::alive == alive_before) << "swap back, alive " << swap_counted::alive;
+      expect(values_of(buffered) == small_values) << "swap back, size of left " << buffered.size();
+      expect(values_of(dynamic) == large_values) << "swap back, size of right " << dynamic.size();
+      }
+    expect(swap_counted::alive == 0) << "alive after destruction " << swap_counted::alive;
+  };
+
+  "swap_mixed_throwing_copy"_test = []
+  {
+    using element_type = nothrow_default_throwing_copy;
+    using vector_type = small_vectors::small_vector<element_type, uint32_t, 4u>;
+    static_assert(not std::is_nothrow_move_constructible_v<element_type>);
+    std::vector<int> const small_values{0, 1, 2};
+    std::vector<int> const large_values{100, 101, 102, 103, 104, 105};
+
+    for(bool const buffered_on_left: {true, false})
+      {
+      element_type::copies_left = 1'000'000;
+      vector_type buffered{make_swap_vector<vector_type>(0, 3)};
+      vector_type dynamic{make_swap_vector<vector_type>(100, 6)};
+      int const alive_before{element_type::alive};
+
+      // the second copy of the relocation throws
+      element_type::copies_left = 1;
+      if(buffered_on_left)
+        expect(throws<std::runtime_error>([&buffered, &dynamic] { buffered.swap(dynamic); }))
+          << "buffered.swap(dynamic) does not throw";
+      else
+        expect(throws<std::runtime_error>([&buffered, &dynamic] { dynamic.swap(buffered); }))
+          << "dynamic.swap(buffered) does not throw";
+      element_type::copies_left = 1'000'000;
+
+      expect(element_type::alive == alive_before)
+        << "buffered on left " << buffered_on_left << ", alive " << element_type::alive << ", before " << alive_before;
+      expect(values_of(buffered) == small_values)
+        << "buffered on left " << buffered_on_left << ", size of buffered " << buffered.size();
+      expect(values_of(dynamic) == large_values)
+        << "buffered on left " << buffered_on_left << ", size of dynamic " << dynamic.size();
+      // a lost dynamic storage is reported by LeakSanitizer at the end of the program
+      }
+  };
+};
+
+// swap of vectors without a buffer exchanges only the pointers and the sizes, so it is noexcept also for an element
+// with a throwing move, and the move of the element is not called
+static boost::ut::suite small_vector_no_buffer_swap = []
+{
+  using namespace boost::ut;
+
+  "no_buffer_swap_throwing_move"_test = []
+  {
+    using element_type = exceptdecl_test_types::throwing_move_t;
+    using vector_type = small_vectors::small_vector<element_type, uint32_t, 0u>;
+    static_assert(not std::is_nothrow_move_constructible_v<element_type>);
+    static_assert(noexcept(std::declval<vector_type &>().swap(std::declval<vector_type &>())));
+
+    auto const fill{[](vector_type & vec, int first, int count)
+                    {
+                      for(int index{}; index != count; ++index)
+                        {
+                        element_type element;
+                        element.value = first + index;
+                        vec.push_back(element);
+                        }
+                    }};
+    auto const values_of{
+      [](vector_type const & vec) -> std::vector<int>
+      {
+        std::vector<int> result;
+        for(element_type const & element: vec)
+          result.emplace_back(element.value);
+        return result;
+      }
+    };
+
+    vector_type left;
+    fill(left, 0, 2);
+    vector_type right;
+    fill(right, 100, 5);
+    left.swap(right);
+    expect(values_of(left) == std::vector<int>{100, 101, 102, 103, 104}) << "size of left " << left.size();
+    expect(values_of(right) == std::vector<int>{0, 1}) << "size of right " << right.size();
+  };
+};
+
+// regression: move assignment to an empty small_vector without a buffer kept its allocation only when the old size
+// was not zero, the storage of a vector emptied by clear() was lost; LeakSanitizer reports it at the end of the program
+static boost::ut::suite small_vector_no_buffer_move_assign_empty = []
+{
+  using namespace boost::ut;
+
+  "no_buffer_move_assign_after_clear_trivial"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint32_t, 0u>;
+    vector_type target;
+    target.reserve(8u);
+    target.push_back(1);
+    target.clear();
+    expect(target.empty() and target.capacity() >= 8u) << "capacity " << target.capacity();
+    vector_type source;
+    source.push_back(7);
+    source.push_back(8);
+    target = std::move(source);
+    expect(target.size() == 2u) << "size " << target.size();
+    expect(target.size() == 2u and target[0u] == 7 and target[1u] == 8) << "elements after move assignment";
+  };
+
+  "no_buffer_move_assign_after_clear_counted"_test = []
+  {
+    using vector_type = small_vectors::small_vector<swap_counted, uint32_t, 0u>;
+      {
+      vector_type target;
+      target.reserve(8u);
+      target.emplace_back(1);
+      target.clear();
+      vector_type source;
+      source.emplace_back(7);
+      source.emplace_back(8);
+      target = std::move(source);
+      expect(values_of(target) == std::vector<int>{7, 8}) << "size " << target.size();
+      expect(swap_counted::alive == 2) << "alive " << swap_counted::alive;
+      }
+    expect(swap_counted::alive == 0) << "alive after destruction " << swap_counted::alive;
+  };
+};
+
+// a move leaves -1 in the source; the own move constructor makes the type relocated by a move, not by memcpy
+struct move_marked
+  {
+  int value{};
+
+  constexpr explicit move_marked(int v) noexcept : value{v} {}
+
+  constexpr move_marked(move_marked && other) noexcept : value{std::exchange(other.value, -1)} {}
+
+  constexpr move_marked(move_marked const &) noexcept = default;
+
+  constexpr auto operator=(move_marked && other) noexcept -> move_marked &
+    {
+    value = std::exchange(other.value, -1);
+    return *this;
+    }
+
+  constexpr auto operator=(move_marked const &) noexcept -> move_marked & = default;
+  };
+
+static_assert(not small_vectors::concepts::is_trivially_relocatable<move_marked>);
+static_assert(std::is_nothrow_move_constructible_v<move_marked>);
+static_assert(std::is_nothrow_copy_constructible_v<move_marked>);
+
+// regression: emplace_back on a full vector relocated the elements before it constructed the new one, so an argument
+// that refers to an element of the same vector was read after the move
+static boost::ut::suite small_vector_emplace_back_alias = []
+{
+  using namespace boost::ut;
+
+  "push_back_own_element_full_buffer"_test = []
+  {
+    // 4u: the smallest buffer allowed for a 4 byte element with uint32_t size (union_min_number_of_elements)
+    small_vectors::small_vector<move_marked, uint32_t, 4u> vec;
+    vec.emplace_back(7);
+    while(vec.size() != vec.capacity())
+      vec.emplace_back(8);
+    expect(vec.size() == 4u) << "size of the full buffer " << vec.size();
+    vec.push_back(vec[0u]);
+    expect(vec.size() == 5u) << "size " << vec.size();
+    expect(vec[0u].value == 7 and vec.back().value == 7) << "first " << vec[0u].value << " last " << vec.back().value;
+  };
+
+  "emplace_back_own_element_full_heap"_test = []
+  {
+    small_vectors::small_vector<move_marked, uint32_t, 0u> vec;
+    vec.emplace_back(7);
+    while(vec.size() != vec.capacity())
+      vec.emplace_back(8);
+    uint32_t const old_size{vec.size()};
+    vec.emplace_back(vec[0u]);
+    expect(vec.size() == old_size + 1u) << "size " << vec.size();
+    expect(vec[0u].value == 7 and vec.back().value == 7) << "first " << vec[0u].value << " last " << vec.back().value;
+  };
+};
+
+// regression: the copy of a contiguous range of another trivially copyable type used memmove with the size of the
+// source element, so a vector of uint32_t from a range of uint8_t got bytes instead of the converted values
+static boost::ut::suite small_vector_copy_other_type = []
+{
+  using namespace boost::ut;
+
+  "range_of_other_type_converts_values"_test = []
+  {
+    std::array<uint8_t, 5u> const source{1u, 2u, 200u, 255u, 7u};
+    small_vectors::small_vector<uint32_t, uint32_t, 0u> vec(source.begin(), source.end());
+    expect(fatal(vec.size() == source.size())) << "size " << vec.size();
+    expect(std::ranges::equal(vec, source))
+      << "values " << vec[0u] << ' ' << vec[1u] << ' ' << vec[2u] << ' ' << vec[3u] << ' ' << vec[4u];
+  };
+};
+
+// regression: the constructor with a count dropped the result of the allocation, so a failed allocation gave an empty
+// vector without an exception and code that wrote count elements afterwards wrote outside the memory
+static boost::ut::suite small_vector_count_constructor = []
+{
+  using namespace boost::ut;
+
+  "count_constructor_failed_allocation_throws"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint64_t>;
+    // 2^62 bytes, no machine gives that much memory
+    expect(throws<std::bad_alloc>([] { vector_type const vec(uint64_t{1u} << 60u); }));
+  };
+
+  "reserve_size_overflow_throws"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint64_t>;
+    // 2^62 elements of 4 bytes give 2^64 bytes, which wraps size_t to 0
+    vector_type vec;
+    expect(throws<std::bad_alloc>([&vec] { vec.reserve(uint64_t{1u} << 62u); }));
+  };
+};
+
+// regression: uninitialized_copy, uninitialized_copy_n and uninitialized_fill took noexcept from the source type
+// (or the default constructor), while the element of the destination is constructed from *source; a throwing
+// construction from another type ended the program with std::terminate
+namespace
+  {
+struct throws_from_int
+  {
+  // number of constructions from int that succeed before the next one throws, set by the test
+  static inline int constructions_left{};
+  // number of living objects
+  static inline int alive{};
+  int value{};
+
+  explicit throws_from_int(int v) : value{v}
+    {
+    if(constructions_left == 0)
+      throw std::runtime_error{"throws_from_int"};
+    --constructions_left;
+    ++alive;
+    }
+
+  throws_from_int(throws_from_int const & rh) noexcept : value{rh.value} { ++alive; }
+
+  throws_from_int(throws_from_int && rh) noexcept : value{rh.value} { ++alive; }
+
+  auto operator=(throws_from_int const & rh) noexcept -> throws_from_int & = default;
+
+  auto operator=(throws_from_int && rh) noexcept -> throws_from_int & = default;
+
+  // std::copy of the insert into initialized space assigns the source element
+  auto operator=(int v) noexcept -> throws_from_int &
+    {
+    value = v;
+    return *this;
+    }
+
+  ~throws_from_int() { --alive; }
+  };
+  }  // namespace
+
+namespace copy_noexcept_types
+  {
+// the fill value is passed by value: a noexcept move keeps the initialization of the parameter out of the check
+// only declarations: the type is used only in noexcept(), so no member is defined
+struct declared_throwing_copy
+  {
+  declared_throwing_copy() noexcept;
+  declared_throwing_copy(declared_throwing_copy const &);  // throwing
+  declared_throwing_copy(declared_throwing_copy &&) noexcept;
+  };
+  }  // namespace copy_noexcept_types
+
+static boost::ut::suite small_vector_copy_other_type_noexcept = []
+{
+  using namespace boost::ut;
+  using element_type = throws_from_int;
+  static_assert(std::is_nothrow_copy_constructible_v<int>);
+  static_assert(not std::is_nothrow_constructible_v<element_type, int const &>);
+  static_assert(not noexcept(
+    small_vectors::detail::uninitialized_copy_n(std::declval<int const *>(), 1u, std::declval<element_type *>())
+  ));
+  static_assert(not noexcept(small_vectors::detail::uninitialized_copy(
+    std::declval<int const *>(), std::declval<int const *>(), std::declval<element_type *>()
+  )));
+
+  static_assert(std::is_nothrow_default_constructible_v<copy_noexcept_types::declared_throwing_copy>);
+  static_assert(not noexcept(small_vectors::detail::uninitialized_fill(
+    std::declval<copy_noexcept_types::declared_throwing_copy *>(),
+    std::declval<copy_noexcept_types::declared_throwing_copy *>(),
+    std::declval<copy_noexcept_types::declared_throwing_copy>()
+  )));
+
+  auto check{
+    []<typename vector_type>(std::type_identity<vector_type>)
+    {
+      std::array<int, 8> const source{1, 2, 3, 4, 5, 6, 7, 8};
+      element_type::constructions_left = 1'000'000;
+      vector_type vec;
+      vec.emplace_back(0);
+      int const alive_before{element_type::alive};
+
+      element_type::constructions_left = 3;
+      expect(throws<std::runtime_error>([&vec, &source] { vec.insert(vec.end(), source.begin(), source.end()); }))
+        << "insert at end, buffered capacity " << vector_type::buffered_capacity();
+      expect(element_type::alive == alive_before) << "insert at end, alive " << element_type::alive;
+    }
+  };
+
+  "copy_other_type_noexcept_buffered"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 16u>>{}); };
+
+  "copy_other_type_noexcept_dynamic"_test
+    = [&check] { check(std::type_identity<small_vectors::small_vector<element_type, uint32_t, 0u>>{}); };
+};
+
+// regression: a class derived from a type with a declaration adl_decl_trivially_destructible_after_move or
+// adl_decl_trivially_relocatable took the declaration of its base over, because its pointer converts to the pointer to
+// the base; a small_vector of it skipped the destructors after a move or copied the memory of an element that points
+// into itself
+namespace adl_derived
+  {
+struct destructible_base_t
+  { int value{}; };
+
+consteval auto adl_decl_trivially_destructible_after_move(destructible_base_t const *) -> bool { return true; }
+
+// counts living objects; a move leaves an object that still has to be destroyed
+struct counted_derived_t : destructible_base_t
+  {
+  static inline int alive{};
+
+  explicit counted_derived_t(int v) noexcept : destructible_base_t{v} { ++alive; }
+
+  counted_derived_t(counted_derived_t const & rh) noexcept : destructible_base_t{rh} { ++alive; }
+
+  counted_derived_t(counted_derived_t && rh) noexcept : destructible_base_t{rh} { ++alive; }
+
+  auto operator=(counted_derived_t const &) noexcept -> counted_derived_t & = default;
+  auto operator=(counted_derived_t &&) noexcept -> counted_derived_t & = default;
+
+  ~counted_derived_t() { --alive; }
+  };
+
+struct relocatable_base_t
+  { int value{}; };
+
+consteval auto adl_decl_trivially_relocatable(relocatable_base_t const *) -> bool { return true; }
+
+// holds a pointer into itself, which a copy of its memory breaks
+struct self_pointing_derived_t : relocatable_base_t
+  {
+  self_pointing_derived_t const * self{this};
+
+  explicit self_pointing_derived_t(int v) noexcept : relocatable_base_t{v} {}
+
+  self_pointing_derived_t(self_pointing_derived_t const & rh) noexcept : relocatable_base_t{rh} {}
+
+  self_pointing_derived_t(self_pointing_derived_t && rh) noexcept : relocatable_base_t{rh} {}
+
+  auto operator=(self_pointing_derived_t const & rh) noexcept -> self_pointing_derived_t &
+    {
+    value = rh.value;
+    return *this;
+    }
+
+  auto operator=(self_pointing_derived_t && rh) noexcept -> self_pointing_derived_t &
+    {
+    value = rh.value;
+    return *this;
+    }
+
+  ~self_pointing_derived_t() = default;
+  };
+
+// a derived class that declares itself keeps its own value
+struct declared_derived_t : destructible_base_t
+  {
+  };
+
+consteval auto adl_decl_trivially_destructible_after_move(declared_derived_t const *) -> bool { return true; }
+
+using small_vectors::concepts::explicit_trivially_destructible_after_move;
+using small_vectors::concepts::explicit_trivially_relocatable;
+
+static_assert(not explicit_trivially_destructible_after_move<int>);
+static_assert(not explicit_trivially_relocatable<int>);
+static_assert(explicit_trivially_destructible_after_move<destructible_base_t>);
+static_assert(explicit_trivially_relocatable<relocatable_base_t>);
+static_assert(not explicit_trivially_destructible_after_move<counted_derived_t>);
+static_assert(not small_vectors::concepts::trivially_destructible_after_move<counted_derived_t>);
+static_assert(not explicit_trivially_relocatable<self_pointing_derived_t>);
+static_assert(not small_vectors::concepts::is_trivially_relocatable<self_pointing_derived_t>);
+static_assert(explicit_trivially_destructible_after_move<declared_derived_t>);
+
+static_assert(explicit_trivially_destructible_after_move<std::vector<int>>);
+static_assert(explicit_trivially_destructible_after_move<small_vectors::small_vector<int, uint32_t>>);
+static_assert(explicit_trivially_relocatable<small_vectors::small_vector<int, uint32_t>>);
+static_assert(explicit_trivially_relocatable<small_vectors::static_vector<int, 4>>);
+static_assert(explicit_trivially_relocatable<small_vectors::string>);
+  }  // namespace adl_derived
+
+static boost::ut::suite small_vector_adl_derived = []
+{
+  using namespace boost::ut;
+
+  "derived_from_destructible_after_move_destroys_moved"_test = []
+  {
+    using element_type = adl_derived::counted_derived_t;
+      {
+      // the default buffer, the smallest one the storage allows; the loop grows past it into the dynamic storage
+      small_vectors::small_vector<element_type, uint32_t> vec;
+      int const count{static_cast<int>(vec.buffered_capacity()) * 4 + 10};
+      for(int value{}; value != count; ++value)
+        vec.emplace_back(value);
+      expect(element_type::alive == count) << "after growth, count " << count << ", alive " << element_type::alive;
+      }
+    expect(element_type::alive == 0) << "after destruction, alive " << element_type::alive;
+  };
+
+  "derived_from_relocatable_keeps_pointer_into_itself"_test = []
+  {
+    using element_type = adl_derived::self_pointing_derived_t;
+    small_vectors::small_vector<element_type, uint32_t> vec;
+    int const count{static_cast<int>(vec.buffered_capacity()) * 4 + 10};
+    for(int value{}; value != count; ++value)
+      vec.emplace_back(value);
+    expect(std::ranges::all_of(vec, [](element_type const & element) { return element.self == &element; }))
+      << "after growth a pointer into itself points to the old memory";
+  };
+};
+
+// regression: emplace before elements in free space built the element with braces, so a std::vector<int> from (2, 7)
+// got the values 2 and 7 instead of two sevens and a std::string from (size_t, char) did not compile; an argument that
+// refers to an element of the same vector was read after the elements behind the position moved
+static boost::ut::suite small_vector_emplace_middle = []
+{
+  using namespace boost::ut;
+
+  "emplace_middle_count_and_value"_test = []
+  {
+    small_vectors::small_vector<std::vector<int>, uint32_t, 0u> vec;
+    vec.reserve(4u);
+    vec.emplace_back(1u, 1);
+    vec.emplace_back(1u, 2);
+    expect(fatal(vec.capacity() > vec.size())) << "free space, capacity " << vec.capacity();
+    vec.emplace(vec.begin(), 2u, 7);
+    expect(fatal(vec.size() == 3u)) << "size " << vec.size();
+    expect(vec[0u] == std::vector<int>(2u, 7))
+      << "new element, size " << vec[0u].size() << " first " << vec[0u].front() << " last " << vec[0u].back();
+    expect(vec[1u] == std::vector<int>(1u, 1) and vec[2u] == std::vector<int>(1u, 2)) << "elements behind it";
+  };
+
+  "emplace_middle_count_and_char"_test = []
+  {
+    small_vectors::small_vector<std::string, uint32_t, 0u> vec;
+    vec.reserve(4u);
+    vec.emplace_back("b");
+    expect(fatal(vec.capacity() > vec.size())) << "free space, capacity " << vec.capacity();
+    vec.emplace(vec.begin(), std::size_t{3u}, 'a');
+    expect(fatal(vec.size() == 2u)) << "size " << vec.size();
+    expect(vec[0u] == std::string(3u, 'a') and vec[1u] == std::string("b")) << "values " << vec[0u] << ' ' << vec[1u];
+  };
+
+  // long texts, so the value is in the memory of the heap and a moved text is empty
+  auto const emplace_own_element = [](uint32_t reserved, uint32_t count, bool full)
+  {
+    small_vectors::small_vector<std::string, uint32_t, 0u> vec;
+    vec.reserve(reserved);
+    std::vector<std::string> expected;
+    for(uint32_t index{}; index != count; ++index)
+      {
+      vec.emplace_back(40u, static_cast<char>('a' + index));
+      expected.emplace_back(40u, static_cast<char>('a' + index));
+      }
+    expect(fatal((vec.size() == vec.capacity()) == full)) << "size " << vec.size() << " capacity " << vec.capacity();
+    expected.insert(expected.begin(), std::string(40u, 'b'));
+    vec.emplace(vec.begin(), vec[1u]);
+    expect(fatal(vec.size() == count + 1u)) << "size " << vec.size();
+    expect(std::ranges::equal(vec, expected)) << "first " << vec[0u] << " second " << vec[1u];
+  };
+
+  "emplace_middle_own_element_free_space"_test = [&emplace_own_element] { emplace_own_element(8u, 3u, false); };
+
+  "emplace_middle_own_element_reallocation"_test = [&emplace_own_element] { emplace_own_element(3u, 3u, true); };
+};
+
+// regression: reserve refused a capacity equal to max_size() and threw std::bad_alloc, while std::vector::reserve
+// throws only for a capacity greater than max_size(); growth by emplace_back reaches max_size() already
+static boost::ut::suite small_vector_reserve_max_size = []
+{
+  using namespace boost::ut;
+
+  auto const reserve_max_size = []<typename vector_type>(vector_type vec)
+  {
+    using value_type = typename vector_type::value_type;
+    std::vector<value_type> expected;
+    for(value_type index{}; index != value_type{5}; ++index)
+      {
+      vec.emplace_back(static_cast<value_type>('a' + index));
+      expected.emplace_back(static_cast<value_type>('a' + index));
+      }
+    expect(fatal(nothrow([&vec] { vec.reserve(vector_type::max_size()); }))) << "reserve(max_size()) throws";
+    expect(vec.capacity() == vector_type::max_size()) << "capacity " << static_cast<unsigned>(vec.capacity());
+    expect(std::ranges::equal(vec, expected)) << "size " << static_cast<unsigned>(vec.size());
+  };
+
+  "reserve_max_size_uint8"_test
+    = [&reserve_max_size] { reserve_max_size(small_vectors::small_vector<char, uint8_t, 16u>{}); };
+
+  "reserve_max_size_uint16"_test
+    = [&reserve_max_size] { reserve_max_size(small_vectors::small_vector<int, uint16_t>{}); };
+};

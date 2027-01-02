@@ -1,13 +1,14 @@
 #pragma once
 
 #include <small_vectors/version.h>
+#include <small_vectors/exceptdecl/nothrow_compare.h>
 #include <concepts>
 #include <algorithm>
 #include <utility>
 #include <iterator>
 
 /// \brief Burrows–Wheeler transform
-namespace small_vectors::inline v3_3::algo::lower_bound
+namespace small_vectors::inline v5_0::algo::lower_bound
   {
 
 // Idea from Andrei Alexandrescu on improved lower bound
@@ -25,7 +26,7 @@ struct bound_leaning_lower_bound_fn
       sentinel last [[clang::lifetimebound]],
       value_type const & v,
       compare_type less
-    ) const noexcept(noexcept(less(*first, v))) -> iterator
+    ) const noexcept(exceptdecl::nothrow_compare<compare_type, iterator, value_type>) -> iterator
     {
     if(first == last)
       return iterator(last);  // Convert sentinel to iterator if they're different types
@@ -77,4 +78,4 @@ struct bound_leaning_lower_bound_fn
   };
 
 inline constexpr bound_leaning_lower_bound_fn bound_leaning{};
-  }  // namespace small_vectors::inline v3_3::algo::lower_bound
+  }  // namespace small_vectors::inline v5_0::algo::lower_bound

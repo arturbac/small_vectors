@@ -1,6 +1,6 @@
 #pragma once
 
-#include <small_vectors/detail/lifetime.h>
+#include <small_vectors/lifetime.h>
 #include <small_vectors/detail/safe_buffers.h>
 #include <small_vectors/concepts/concepts.h>
 #include <small_vectors/concepts/integral_or_byte.h>
@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <array>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 
 template<concepts::integral_or_byte CharType, std::size_t N>
@@ -143,20 +143,20 @@ basic_fixed_string
     }
 
   constexpr auto view() const noexcept [[clang::lifetimebound]] -> std::basic_string_view<char_type>
-    { return detail::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
+    { return small_vectors::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
 
   /// this is for use cases where basic_fixed_string is used as buffor with extra length and length must be determined
   /// by "\0"
   constexpr auto null_terminated_buffor_view() const noexcept [[clang::lifetimebound]]
   -> std::basic_string_view<char_type>
     {
-    return detail::tied_to(
+    return small_vectors::tied_to(
       *this, std::basic_string_view<char_type>{&data_[0], std::char_traits<char_type>::length(&data_[0])}
     );
     }
 
   constexpr operator std::basic_string_view<char_type>() const noexcept [[clang::lifetimebound]]
-    { return detail::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
+    { return small_vectors::tied_to(*this, std::basic_string_view<char_type>{&data_[0], N}); }
 
   constexpr auto operator<=>(basic_fixed_string<char_type, N> const &) const noexcept = default;
 
@@ -212,4 +212,4 @@ inline consteval auto cast_fixed_string(char_type const (&str)[N]) noexcept -> b
   return basic_fixed_string<decl_chr_type, N - 1>(str);
   }
 
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

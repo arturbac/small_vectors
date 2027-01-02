@@ -31,7 +31,7 @@
 #include <numeric>
 #include <compare>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 using detail::string::buffered_string_tag;
 using detail::string::static_string_tag;
@@ -201,7 +201,8 @@ basic_string_t
     return storage_.size_;
     }
 
-  inline constexpr basic_string_t() noexcept = default;
+  // the in class buffer of a static string is not initialized, an empty string still has its terminator
+  inline constexpr basic_string_t() noexcept { detail::string::cond_null_terminate(data()); }
 
   template<std::same_as<size_type> input_size_type>
   constexpr explicit basic_string_t(input_size_type count) :
@@ -217,7 +218,13 @@ basic_string_t
     {
     }
 
-  constexpr basic_string_t(basic_string_t && rh) noexcept { storage_.construct_move(std::move(rh.storage_)); }
+  // a relocation from the in class buffer copies only size() characters, so both strings get their terminator again
+  constexpr basic_string_t(basic_string_t && rh) noexcept
+    {
+    storage_.construct_move(std::move(rh.storage_));
+    detail::string::cond_null_terminate(data(), size());
+    detail::string::cond_null_terminate(rh.data());
+    }
 
   explicit constexpr basic_string_t(view_type const & rh) :
       storage_{detail::string::copy_construct<storage_type>(rh.begin(), rh.end())}
@@ -249,8 +256,12 @@ basic_string_t
 
   constexpr auto assign(basic_string_t && rh) noexcept [[clang::lifetimebound]] -> basic_string_t &
     {
+    // self move assignment keeps the string, so the source is not cleared
+    if(std::addressof(rh) == this) [[unlikely]]
+      return *this;
     storage_.assign_move(std::move(rh.storage_));
     detail::string::cond_null_terminate(data(), size());
+    detail::string::cond_null_terminate(rh.data());
     return *this;
     }
 
@@ -330,10 +341,10 @@ basic_string_t
   inline constexpr auto end() noexcept [[clang::lifetimebound]] -> iterator { return iterator{detail::end(*this)}; }
 
   constexpr operator view_type() const noexcept [[clang::lifetimebound]]
-    { return detail::tied_to(*this, view_type{data(), size()}); }
+    { return small_vectors::tied_to(*this, view_type{data(), size()}); }
 
   constexpr auto view() const noexcept [[clang::lifetimebound]] -> view_type
-    { return detail::tied_to(*this, view_type{data(), size()}); }
+    { return small_vectors::tied_to(*this, view_type{data(), size()}); }
 
   inline constexpr auto rbegin() noexcept [[clang::lifetimebound]] -> reverse_iterator
     { return reverse_iterator{end()}; }
@@ -412,14 +423,14 @@ basic_string_t
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), size_type(1), ch);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   inline constexpr auto insert(const_iterator pos, size_type count, char_type ch) [[clang::lifetimebound]] -> iterator
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(size_type(upos), count, ch);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   template<std::forward_iterator forward_it>
@@ -428,7 +439,7 @@ basic_string_t
     {
     size_type upos{static_cast<size_type>(pos - begin())};
     insert(upos, first, last);
-    return detail::tied_to(*this, std::next(begin(), upos));
+    return small_vectors::tied_to(*this, std::next(begin(), upos));
     }
 
   constexpr auto append(size_type count, char_type ch) [[clang::lifetimebound]] -> basic_string_t &
@@ -481,7 +492,7 @@ basic_string_t
     {
     size_type const index{static_cast<size_type>(std::distance(cbegin(), pos))};
     detail::string::erase(storage_, index, 1u);
-    return detail::tied_to(*this, std::next(begin(), index));
+    return small_vectors::tied_to(*this, std::next(begin(), index));
     }
 
   constexpr auto erase(const_iterator first, const_iterator last) [[clang::lifetimebound]] -> iterator
@@ -495,14 +506,14 @@ basic_string_t
     else
       resize(index);
 
-    return detail::tied_to(*this, std::next(begin(), index));
+    return small_vectors::tied_to(*this, std::next(begin(), index));
     }
 
   constexpr void pop_back() { detail::string::pop_back(storage_); }
 
   inline constexpr auto substr(size_type pos, size_type count = npos) const noexcept [[clang::lifetimebound]]
   -> view_type
-    { return detail::tied_to(*this, view().substr(pos, count)); }
+    { return small_vectors::tied_to(*this, view().substr(pos, count)); }
 
   inline constexpr auto starts_with(std::convertible_to<view_type> auto const & s) const noexcept -> bool
     {
@@ -668,6 +679,11 @@ consteval bool adl_decl_trivially_destructible_after_move(basic_string_t<V, N, T
   return true;
   }
 
+// the storage is the one of the vectors, so the string relocates by memory when its characters do
+template<typename V, uint64_t N, typename T>
+consteval bool adl_decl_trivially_relocatable(basic_string_t<V, N, T> const *)
+  { return concepts::is_trivially_relocatable<V>; }
+
 namespace concepts
   {
   ///\brief constraint requiring type to be a basic_string_type or const basic_string_type
@@ -785,7 +801,7 @@ inline constexpr auto hash(basic_string_t<V, N, T> const & str) noexcept
   else
     return std::hash<std::basic_string_view<V>>()(str.view());
   }
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0
 
 namespace std
   {

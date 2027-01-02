@@ -1,14 +1,18 @@
 #pragma once
 #include <small_vectors/concepts/concepts.h>
-#include <small_vectors/detail/lifetime.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
+#include <small_vectors/lifetime.h>
 #include <small_vectors/utils/utility_cxx20.h>
 #include <utility>
+#include <memory>
 #include <algorithm>
 #include <cstddef>
 #include <new>
 #include <array>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 
 template<typename value_type, std::unsigned_integral size_type>
@@ -84,7 +88,7 @@ struct aligned_storage_for_no_trivial
   [[nodiscard]]
   constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
     {
-    return tied_to(
+    return small_vectors::tied_to(
       *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type *>(&data_)))
     );
     }
@@ -92,7 +96,7 @@ struct aligned_storage_for_no_trivial
   [[nodiscard]]
   constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
     {
-    return tied_to(
+    return small_vectors::tied_to(
       *this, cxx20::assume_aligned<alignof(value_type)>(std::launder(reinterpret_cast<value_type const *>(&data_)))
     );
     }
@@ -186,12 +190,13 @@ struct static_vector_storage
   inline constexpr auto context() noexcept [[clang::lifetimebound]] -> storage_context_type
     { return storage_context_type{data_.data(), buffered_capacity}; }
 
+  // a relocation by memory does not call the move constructor, so it does not throw, and without it the elements are
+  // copied, which does not throw for a nothrow copy, as in assign_move
   inline constexpr void
-    construct_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+    construct_move(static_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::move_constructible<value_type>
     {
-    constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+    constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
     if constexpr(use_nothrow)
       uninitialized_relocate_n(rh.data(), rh.size_, data());
     else
@@ -200,11 +205,14 @@ struct static_vector_storage
     size_ = std::exchange(rh.size_, 0);
     }
 
-  inline constexpr void assign_move(static_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  inline constexpr void
+    assign_move(static_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::movable<value_type>
     {
-    constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
+    // self move assignment keeps the elements, otherwise they would be destroyed and then relocated
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
+    constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
 
     if constexpr(not std::is_trivially_destructible_v<value_type>)
       {
@@ -212,6 +220,8 @@ struct static_vector_storage
       if(old_size != 0u)
         destroy_range(data(), size_type{0}, old_size);
       }
+    // the size follows the living elements before the relocation, which may throw for a throwing copy
+    size_ = 0u;
 
     if constexpr(use_nothrow)
       uninitialized_relocate_n(rh.data(), rh.size_, data());
@@ -234,6 +244,9 @@ struct static_vector_storage
   constexpr void assign_copy(static_vector_storage<V, M> const & rh)
     requires(M <= buffered_capacity && std::copy_constructible<value_type>)
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       destroy_range(data(), size_type(0u), size_);
 
@@ -243,8 +256,8 @@ struct static_vector_storage
     size_ = my_size;
     }
 
-  constexpr void swap(static_vector_storage & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
-    requires std::copyable<value_type>
+  constexpr void swap(static_vector_storage & rh) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+    requires std::movable<value_type>
     {
     uninitialized_uneven_range_swap(data(), size_, rh.data(), rh.size_);
     std::swap(size_, rh.size_);
@@ -656,12 +669,13 @@ struct small_vector_storage
 
   inline constexpr small_vector_storage() noexcept : active_{buffered}, size_{} {}
 
+  // a relocation by memory does not call the move constructor, so it does not throw, and without it the elements are
+  // copied, which does not throw for a nothrow copy, as in assign_move
   inline constexpr void
-    construct_move(small_vector_storage && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+    construct_move(small_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::move_constructible<value_type>
     {
-    constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+    constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
 
     if(rh.active_ == buffered)
       if constexpr(use_nothrow)
@@ -677,11 +691,14 @@ struct small_vector_storage
     active_ = std::exchange(rh.active_, buffered);
     }
 
-  constexpr void assign_move(small_vector_storage && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  constexpr void
+    assign_move(small_vector_storage && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires std::movable<value_type>
     {
-    constexpr bool use_nothrow
-      = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_assignable_v<value_type>;
+    // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
+    constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
 
     if constexpr(not std::is_trivially_destructible_v<value_type>)
       {
@@ -689,6 +706,8 @@ struct small_vector_storage
       if(old_size != 0u)
         destroy_range(data(), size_type{0}, old_size);
       }
+    // the size follows the living elements before the relocation, which may throw for a throwing copy
+    size_ = 0u;
     // design decision if right is buffered then free space and left become buffered
     // on the other hand left may stay dynamic but elements will be copied too so there is no reason to hold memory
     if(active_ == dynamic)
@@ -702,10 +721,19 @@ struct small_vector_storage
         data_ = {};
         active_ = buffered;
         }
+// gcc 16 reports -Warray-bounds and -Wstringop-overflow on the byte relocation of the buffer
+#if defined(__GNUC__) and not defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warray-bounds"
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
       if constexpr(use_nothrow)
         uninitialized_relocate_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
       else
         uninitialized_relocate_with_copy_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
+#if defined(__GNUC__) and not defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
       }
     else
       {
@@ -717,42 +745,53 @@ struct small_vector_storage
     size_ = std::exchange(rh.size_, 0);
     }
 
-  constexpr void swap(small_vector_storage & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
-    requires std::copyable<value_type>
+  constexpr void swap(small_vector_storage & rh) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+    requires std::movable<value_type>
     {
+    constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
     int32_t const swap_case = ((active_ == dynamic) << 1) | (rh.active_ == dynamic);
     switch(swap_case)
       {
       case 0:  // both static
           {
           uninitialized_uneven_range_swap(data_.buffered.data(), size_, rh.data_.buffered.data(), rh.size_);
+          std::swap(size_, rh.size_);
           break;
           }
       case 1:  // left static right dynamic
           {
-          auto dyn = rh.data_.dynamic;
-          rh.data_ = {};
-          rh.active_ = buffered;
-          uninitialized_copy_n(data_.buffered.data(), size_, rh.data_.buffered.data());
-          data_ = dyn;
+          // the right side becomes empty buffered, a throw of the relocation gives it back its dynamic storage and
+          // size, the left side keeps its elements as a copy destroys the sources only after all copies succeeded
+          size_type const rh_size{rh.size_};
+          typename noexcept_if<use_nothrow>::cond_except_holder_revert rh_storage{
+            rh, rh_size, rh.switch_static_priv_()
+          };
+          uninitialized_relocate_if_noexcept_n(data_.buffered.data(), size_, rh.data_.buffered.data());
+          rh.size_ = size_;
+          data_ = rh_storage.release();
           active_ = dynamic;
+          size_ = rh_size;
           break;
           }
       case 2:  // left dynamic right static
           {
-          auto dyn = data_.dynamic;
-          data_ = {};
-          active_ = buffered;
-          uninitialized_copy_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
-          rh.data_ = dyn;
+          // mirror of case 1
+          size_type const my_size{size_};
+          typename noexcept_if<use_nothrow>::cond_except_holder_revert my_storage{
+            *this, my_size, switch_static_priv_()
+          };
+          uninitialized_relocate_if_noexcept_n(rh.data_.buffered.data(), rh.size_, data_.buffered.data());
+          size_ = rh.size_;
+          rh.data_ = my_storage.release();
           rh.active_ = dynamic;
+          rh.size_ = my_size;
           break;
           }
       case 3:  // both dynamic
         std::swap(data_.dynamic, rh.data_.dynamic);
+        std::swap(size_, rh.size_);
         break;
       }
-    std::swap(size_, rh.size_);
     }
 
   template<uint64_t M>
@@ -791,6 +830,9 @@ struct small_vector_storage
   constexpr void assign_copy(small_vector_storage<V, S, M> const & rh)
     requires std::copyable<value_type>
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       destroy_range(data(), size_type(0u), size_);
 
@@ -802,7 +844,12 @@ struct small_vector_storage
     if(capacity() < my_size)
       {
       if(active_ == dynamic)
+        {
         detail::sv_deallocate(dynamic_storage());
+        // the buffer is empty and valid until the new space is taken, a throw below leaves no freed pointer
+        data_ = {};
+        active_ = buffered;
+        }
 
       // design decision dont overallocate
       // size_type new_capacity{ detail::growth(my_size, size_type(0u) ) };
@@ -903,11 +950,11 @@ struct small_vector_storage<V, S, 0u>
 
   [[nodiscard]]
   inline constexpr auto data() const noexcept [[clang::lifetimebound]] -> value_type const *
-    { return tied_to(*this, dynamic.data); }
+    { return small_vectors::tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
   inline constexpr auto data() noexcept [[clang::lifetimebound]] -> value_type *
-    { return tied_to(*this, dynamic.data); }
+    { return small_vectors::tied_to(*this, dynamic.data); }
 
   [[nodiscard]]
   inline constexpr auto capacity() const noexcept -> size_type
@@ -934,11 +981,14 @@ struct small_vector_storage<V, S, 0u>
   constexpr void assign_move(small_vector_storage && rh) noexcept
     requires std::movable<value_type>
     {
-    size_type const old_size = size_;
-    if(old_size != 0u)
+    // self move assignment keeps the elements, otherwise the buffer would be released and then taken over
+    if(std::addressof(rh) == this) [[unlikely]]
+      return;
+    // the storage is released by its pointer as in destroy(), an empty vector after clear() still holds it
+    if(data() != nullptr)
       {
       if constexpr(not std::is_trivially_destructible_v<value_type>)
-        destroy_range(data(), size_type{0}, old_size);
+        destroy_range(data(), size_type{0}, size_);
 
       // design decision if right is buffered then free space and left become buffered
       // on the other hand left may stay dynamic but elements will be copied too so there is no reason to hold memory
@@ -981,6 +1031,9 @@ struct small_vector_storage<V, S, 0u>
   constexpr void assign_copy(small_vector_storage<V, S, M> const & rh)
     requires std::copyable<value_type>
     {
+    // self copy assignment keeps the elements, otherwise they would be destroyed before the copy
+    if(static_cast<void const *>(std::addressof(rh)) == static_cast<void const *>(this)) [[unlikely]]
+      return;
     if constexpr(!std::is_trivially_destructible_v<value_type>)
       if(size_ != 0u)
         destroy_range(data(), size_type(0u), size_);
@@ -1035,5 +1088,5 @@ struct small_vector_storage<V, S, 0u>
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { size_ = pos_ix; }
   };
 
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail
 

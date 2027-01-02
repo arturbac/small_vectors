@@ -2,13 +2,22 @@
 #include <small_vectors/concepts/concepts.h>
 #include <small_vectors/detail/uninitialized_constexpr.h>
 #include <small_vectors/detail/vector_storage.h>
+#include <small_vectors/exceptdecl/nothrow_emplace.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back_relocate.h>
+#include <small_vectors/exceptdecl/nothrow_insert.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
 #include <small_vectors/utils/enum_support.h>
 #include <memory>
 #include <new>
 #include <stdexcept>
 #include <cassert>
+#include <iterator>
+#include <limits>
+#include <utility>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 
 enum struct vector_outcome_e : uint8_t
@@ -193,7 +202,7 @@ struct internal_data_context_t
   inline constexpr size_type free_space() const noexcept { return nic_sub(capacity(), size()); }
 
   inline explicit constexpr internal_data_context_t(vector_type & vec [[clang::lifetimebound]]) noexcept :
-      ctx{tied_to(vec, vec.storage_.context())},
+      ctx{small_vectors::tied_to(vec, vec.storage_.context())},
       size_{vec.size()}
     {
     }
@@ -285,9 +294,9 @@ inline constexpr auto erase_at_end(
   if(pos_ix < my.size())
     {
     detail::erase_at_end_impl(vec, my, pos_ix);
-    return tied_to(vec, unext(my.begin(), pos_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), pos_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 template<typename vector_type>
@@ -353,9 +362,9 @@ inline constexpr auto erase(
       std::destroy_at(unext(my.data(), nic_sub(my.size(), 1u)));
 
     vec.set_size_priv_(nic_sub(my.size(), 1u));
-    return tied_to(vec, unext(my.begin(), pos_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), pos_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -384,9 +393,9 @@ inline constexpr auto erase(
         std::move(unext(my.begin(), last_ix), my.end(), unext(my.begin(), first_ix));
       detail::erase_at_end_impl(vec, nic_sum(nic_sub(my.size(), last_ix), first_ix));
       }
-    return tied_to(vec, unext(my.begin(), first_ix));
+    return small_vectors::tied_to(vec, unext(my.begin(), first_ix));
     }
-  return tied_to(vec, my.end());
+  return small_vectors::tied_to(vec, my.end());
   }
 
 ///\brief Removes the last element of the container.
@@ -410,6 +419,8 @@ inline constexpr storage_context_t<value_type, size_type> sv_allocate(size_type 
   else
     {
     std::align_val_t alignment{alignof(value_type)};
+    if(capacity > std::numeric_limits<size_t>::max() / sizeof(value_type)) [[unlikely]]
+      return storage_type{nullptr, size_type{}};
     size_t alloc_size{capacity * sizeof(value_type)};
     return storage_type{
       static_cast<value_type *>(
@@ -448,7 +459,7 @@ inline constexpr void sv_deallocate(storage_context_t<value_type, size_type> sto
 template<typename vector_type, typename... Args>
 inline constexpr void emplace_back_unchecked(
   vector_type & vec, internal_data_context_t<vector_type> const & my, Args &&... args
-) noexcept(std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace_back<typename vector_type::value_type, Args...>)
   {
   std::construct_at(std::addressof(*my.end()), std::forward<Args>(args)...);
   vec.set_size_priv_(nic_sum(my.size(), 1u));
@@ -462,7 +473,7 @@ template<typename vector_type, typename... Args>
   }
 inline constexpr void emplace_back_unchecked(
   vector_type & vec, Args &&... args
-) noexcept(std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace_back<typename vector_type::value_type, Args...>)
   {
   internal_data_context_t const my{vec};
   detail::emplace_back_unchecked(vec, my, std::forward<Args>(args)...);
@@ -481,15 +492,9 @@ template<typename vector_type, typename... Args>
       requires std::constructible_from<typename vector_type::value_type, Args...>;
       }
 // clang-format on
-inline constexpr auto emplace_back(vector_type & vec, Args &&... args)
-  // clang-format off
-  noexcept
-    (
-    std::is_nothrow_constructible_v<typename vector_type::value_type, Args...>
-    and ( concepts::is_trivially_relocatable<typename vector_type::value_type> 
-       or std::is_nothrow_move_constructible_v<typename vector_type::value_type> )
-    ) -> vector_outcome_e
-  // clang-format on
+inline constexpr auto emplace_back(
+  vector_type & vec, Args &&... args
+) noexcept(exceptdecl::nothrow_emplace_back_relocate<typename vector_type::value_type, Args...>) -> vector_outcome_e
   {
   internal_data_context_t const my{vec};
 
@@ -520,11 +525,10 @@ inline constexpr auto emplace_back(vector_type & vec, Args &&... args)
           {
           // relocate elements
           if constexpr(nothrow_constr and nothrow_relocate)
-            // remains only for purprose of better data access order
             {
-            detail::uninitialized_relocate_n(my.data(), my.size(), new_space.data());
-            // construct new element
+            // construct new element before the relocation, args may refer to an element of vec
             std::construct_at(unext(new_space.data(), my.size()), std::forward<Args>(args)...);
+            detail::uninitialized_relocate_n(my.data(), my.size(), new_space.data());
             }
           else
             {
@@ -559,10 +563,27 @@ template<typename vector_type, typename T>
     typename vector_type::value_type;
     requires std::constructible_from<typename vector_type::value_type, T>;
   }
-inline constexpr auto
-  push_back(vector_type & vec, T && value) noexcept(noexcept(emplace_back(vec, std::forward<T>(value))))
+inline constexpr auto push_back(
+  vector_type & vec, T && value
+) noexcept(exceptdecl::nothrow_emplace_back_relocate<typename vector_type::value_type, T>)
   {
   return detail::emplace_back(vec, std::forward<T>(value));
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
+///\brief Appends the elements of an input range one by one at the end, for iterators without random access whose
+///       count is not known in advance
+///\throws std::bad_alloc when there is no space left, as \ref handle_error; an exception of the construction of an
+///        element leaves the elements appended before it in the container (basic exception guarantee)
+template<typename vector_type, std::input_iterator source_iterator>
+  requires requires {
+    typename vector_type::value_type;
+    requires std::constructible_from<typename vector_type::value_type, std::iter_reference_t<source_iterator>>;
+  }
+inline constexpr void append_input_range(vector_type & vec, source_iterator first, source_iterator last)
+  {
+  for(; first != last; ++first)
+    handle_error(detail::emplace_back(vec, *first));
   }
 
 //-------------------------------------------------------------------------------------------------------------------
@@ -583,14 +604,12 @@ template<typename vector_type, concepts::random_access_iterator source_iterator>
   }
 inline constexpr vector_outcome_e insert(
   vector_type & vec, typename vector_type::const_iterator citpos, source_iterator itbeg, source_iterator itend
-) noexcept(concepts::
-             is_nothrow_move_constr_and_constr_v<
-               typename vector_type::value_type,
-               detail::iterator_value_type_t<source_iterator>>)
+) noexcept(exceptdecl::nothrow_insert<typename vector_type::value_type, std::iter_reference_t<source_iterator>>)
   {
-  constexpr bool use_nothrow = concepts::is_nothrow_move_constr_and_constr_v<
-    typename vector_type::value_type,
-    detail::iterator_value_type_t<source_iterator>>;
+  // new elements are constructed from *iterator, a copy for an lvalue iterator and a move for std::move_iterator;
+  // the reallocation only constructs, the free space path also assigns (noexcept above)
+  constexpr bool use_nothrow = concepts::
+    is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, std::iter_reference_t<source_iterator>>;
 
   using size_type = typename vector_type::size_type;
   auto const new_el_count{std::distance(itbeg, itend)};
@@ -605,9 +624,12 @@ inline constexpr vector_outcome_e insert(
     return vector_outcome_e::invalid_source_range;
     }
 
-  size_type const u_new_el_count{static_cast<size_type>(new_el_count)};
-
   internal_data_context_t const my{vec};
+  // checked before the cast to size_type, a truncated count would pass the free space check
+  if(std::cmp_greater(new_el_count, std::numeric_limits<size_type>::max() - my.size())) [[unlikely]]
+    return vector_outcome_e::out_of_storage;
+
+  size_type const u_new_el_count{static_cast<size_type>(new_el_count)};
   auto itpos{unext(my.begin(), udistance<size_type>(my.cbegin(), citpos))};
   // comparing unsigned cast of new_el_count prevents working with negative range in itbeg, itend
   if(u_new_el_count <= my.free_space())
@@ -741,7 +763,7 @@ inline constexpr void emplace_unchecked_impl(
   internal_data_context_t<vector_type> const & my,
   typename vector_type::const_iterator citpos,
   Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
   using value_type = typename vector_type::value_type;
   using size_type = typename vector_type::size_type;
@@ -759,12 +781,15 @@ inline constexpr void emplace_unchecked_impl(
   size_type const old_el_count{udistance<size_type>(itpos, my.end())};
   if(old_el_count != 0)
     {
+    // built before the move, so an argument that refers to an element of this vector is read unchanged; parentheses as
+    // in emplace_back, std::vector<int>(2, 7) is two sevens
+    value_type new_element(std::forward<Args>(args)...);
     size_type uninit_move_pos = nic_sub(old_el_count, 1u);
     detail::uninitialized_move_if_noexcept_n(unext(itpos, uninit_move_pos), 1u, unext(itpos, old_el_count));
     // change size after new element is moved to uninitialized space
     vec.set_size_priv_(nic_sum(my.size(), 1u));
     std::move_backward(itpos, unext(itpos, uninit_move_pos), unext(itpos, nic_sum(uninit_move_pos, 1u)));
-    *itpos = value_type{std::forward<Args>(args)...};
+    *itpos = std::move(new_element);
     }
   else
     {
@@ -777,7 +802,7 @@ template<typename vector_type, typename... Args>
   requires emplace_constraints<vector_type, Args...>
 inline constexpr void emplace_unchecked(
   vector_type & vec, typename vector_type::const_iterator citpos, Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
   internal_data_context_t const my{vec};
   emplace_unchecked_impl(vec, my, citpos, std::forward<Args>(args)...);
@@ -788,8 +813,9 @@ template<typename vector_type, typename... Args>
   requires emplace_constraints<vector_type, Args...>
 inline constexpr vector_outcome_e emplace(
   vector_type & vec, typename vector_type::const_iterator citpos, Args &&... args
-) noexcept(concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>)
+) noexcept(exceptdecl::nothrow_emplace<typename vector_type::value_type, Args...>)
   {
+  // the reallocation only constructs, the free space path also move assigns (noexcept above)
   constexpr bool use_nothrow = concepts::is_nothrow_move_constr_and_constr_v<typename vector_type::value_type, Args...>;
 
   using size_type = typename vector_type::size_type;
@@ -874,15 +900,12 @@ concept reserve_constraints = requires
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr auto
-  relocate_elements_dyn(vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type new_capacity) noexcept(
-    concepts::is_trivially_relocatable<typename vector_type::value_type>
-    or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-  ) -> vector_outcome_e
+constexpr auto relocate_elements_dyn(
+  vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type new_capacity
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
-  constexpr bool use_nothrow
-    = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
 
   // allocate new space with growth factor, reclaim space in case of throwing at !use_nothrow
   typename noexcept_if<use_nothrow>::cond_except_holder new_space{sv_allocate<value_type>(new_capacity)};
@@ -904,14 +927,12 @@ constexpr auto
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr auto relocate_elements_static(vector_type & vec, internal_data_context_t<vector_type> const & my) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-) -> vector_outcome_e
+constexpr auto relocate_elements_static(
+  vector_type & vec, internal_data_context_t<vector_type> const & my
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
-  constexpr bool use_nothrow
-    = concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable<value_type>;
   typename noexcept_if<use_nothrow>::cond_except_holder_revert old_storage{vec, my.size(), vec.switch_static_priv_()};
   if constexpr(use_nothrow)
     detail::uninitialized_relocate_n(my.begin(), my.size(), vec.begin());
@@ -928,12 +949,11 @@ constexpr auto relocate_elements_static(vector_type & vec, internal_data_context
 ///       nothing.
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr vector_outcome_e reserve(vector_type & vec, typename vector_type::size_type new_capacity) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e reserve(
+  vector_type & vec, typename vector_type::size_type new_capacity
+) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>)
   {
-  if(new_capacity < max_size(vec))
+  if(new_capacity <= max_size(vec))
     {
     internal_data_context_t const my{vec};
     if(new_capacity > my.capacity())
@@ -955,18 +975,14 @@ concept vector_with_move_and_default_constructible_value_type = requires {
 };
 
 template<vector_with_move_and_default_constructible_value_type vector_type>
-inline constexpr auto
-  default_append(vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type count) noexcept(
-    std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-    and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-  ) -> vector_outcome_e
+inline constexpr auto default_append(
+  vector_type & vec, internal_data_context_t<vector_type> const & my, typename vector_type::size_type count
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
   {
   using value_type = typename vector_type::value_type;
   using size_type = typename vector_type::size_type;
 
-  constexpr bool use_nothrow
-    = (concepts::is_trivially_relocatable<value_type> or std::is_nothrow_move_constructible_v<value_type>)
-      and std::is_nothrow_default_constructible_v<value_type>;
+  constexpr bool use_nothrow = exceptdecl::nothrow_relocatable_default_constructible<value_type>;
 
   if(count <= my.free_space())
     {
@@ -1016,11 +1032,9 @@ inline constexpr auto
   }
 
 template<vector_with_move_and_default_constructible_value_type vector_type>
-inline constexpr auto default_append(vector_type & vec, typename vector_type::size_type count) noexcept(
-  (concepts::is_trivially_relocatable<typename vector_type::value_type>
-   or std::is_nothrow_move_constructible_v<typename vector_type::value_type>)
-  and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-) -> vector_outcome_e
+inline constexpr auto default_append(
+  vector_type & vec, typename vector_type::size_type count
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>) -> vector_outcome_e
   {
   internal_data_context_t my{vec};
   return default_append(vec, my, count);
@@ -1028,11 +1042,9 @@ inline constexpr auto default_append(vector_type & vec, typename vector_type::si
 
 //-------------------------------------------------------------------------------------------------------------------
 template<vector_with_move_and_default_constructible_value_type vector_type>
-constexpr vector_outcome_e resize(vector_type & vec, typename vector_type::size_type new_size) noexcept(
-  (concepts::is_trivially_relocatable<typename vector_type::value_type>
-   or std::is_nothrow_move_constructible_v<typename vector_type::value_type>)
-  and std::is_nothrow_default_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e resize(
+  vector_type & vec, typename vector_type::size_type new_size
+) noexcept(exceptdecl::nothrow_relocatable_default_constructible<typename vector_type::value_type>)
   {
   internal_data_context_t const my{vec};
 
@@ -1058,10 +1070,8 @@ constexpr vector_outcome_e resize(vector_type & vec, typename vector_type::size_
 //-------------------------------------------------------------------------------------------------------------------
 template<typename vector_type>
   requires reserve_constraints<vector_type>
-constexpr vector_outcome_e shrink_to_fit(vector_type & vec) noexcept(
-  concepts::is_trivially_relocatable<typename vector_type::value_type>
-  or std::is_nothrow_move_constructible_v<typename vector_type::value_type>
-)
+constexpr vector_outcome_e
+  shrink_to_fit(vector_type & vec) noexcept(exceptdecl::nothrow_relocatable<typename vector_type::value_type>)
   {
   internal_data_context_t const my{vec};
   if constexpr(vector_type::buffered_capacity() != 0)
@@ -1081,5 +1091,5 @@ constexpr vector_outcome_e shrink_to_fit(vector_type & vec) noexcept(
     }
   return vector_outcome_e::no_error;
   }
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail
 

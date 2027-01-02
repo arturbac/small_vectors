@@ -17,7 +17,7 @@
 // Functions
 //
 // -----------------------------------------------------------------------
-namespace small_vectors::inline v3_3::memutil
+namespace small_vectors::inline v5_0::memutil
   {
 namespace detail
   {
@@ -203,4 +203,4 @@ inline void * void_ptr_cast(input_type data) noexcept
   {
   return reinterpret_cast<void *>(static_cast<uintptr_t>(data));
   }
-  }  // namespace small_vectors::inline v3_3::memutil
+  }  // namespace small_vectors::inline v5_0::memutil

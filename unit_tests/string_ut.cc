@@ -62,7 +62,7 @@ using ut::operator""_test;
 using namespace ut::operators::terse;
 using metatests::test_result;
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 
 consteval bool verify_basic_string()
@@ -96,6 +96,38 @@ consteval bool verify_basic_string()
     auto s{cast_fixed_string<uchar>("12")};
     tr |= constexpr_test(s[0u] == uchar('1') and s[1u] == uchar('2'));
     }
+    // move of a buffered string at the limits of its buffer: empty, full buffer, one more than the buffer (CXX-06.25)
+    {
+    using st = string;
+    using size_type = st::size_type;
+    auto const terminated
+      = [](st const & s) noexcept -> bool { return not detail::string::null_terminate_string or s[s.size()] == '\0'; };
+    auto const filled = [](st const & s, size_type count) noexcept -> bool
+    {
+      if(s.size() != count)
+        return false;
+      for(char const c: s)
+        if(c != 'x')
+          return false;
+      return true;
+    };
+    for(size_type const count: {size_type(0u), st::buffered_capacity(), size_type(st::buffered_capacity() + 1u)})
+      {
+        {
+        st src(count, 'x');
+        st const dst{std::move(src)};
+        tr |= constexpr_test(filled(dst, count) and terminated(dst));
+        tr |= constexpr_test(src.empty() and terminated(src));
+        }
+        {
+        st src(count, 'x');
+        st dst(size_type(2u), 'y');
+        dst = std::move(src);
+        tr |= constexpr_test(filled(dst, count) and terminated(dst));
+        tr |= constexpr_test(src.empty() and terminated(src));
+        }
+      }
+    }
   return static_cast<bool>(tr);
   }
 
@@ -124,11 +156,11 @@ static constexpr auto test_buffer_view = test_buffer.null_terminated_buffor_view
 static_assert(test_buffer_view == std::string_view{"Test45"});
 
 static_assert(verify_basic_string());
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0
 
 using namespace small_vectors;
 
-constexpr bool is_null_termianted(auto str) noexcept
+constexpr bool is_null_termianted(auto const & str) noexcept
   {
   if constexpr(small_vectors::detail::string::null_terminate_string)
     return str[size(str)] == '\0';
@@ -1811,3 +1843,180 @@ static ut::suite basic_fixed_string_formatter_wchar = []
 
   }  // namespace small_vectors
 #endif
+
+// regression: a source longer than size_type can hold was truncated before the capacity check and copied whole
+static ut::suite static_string_source_length = []
+{
+  using namespace ut;
+  using string_type = small_vectors::static_string<32>;
+  static_assert(std::same_as<uint8_t, string_type::size_type>);
+
+  "source_length_construct"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      expect(throws<std::length_error>([&view] { string_type const text{view}; }))
+        << "view constructor, length " << length;
+      expect(throws<std::length_error>([&source] { string_type const text{source.begin(), source.end()}; }))
+        << "range constructor, length " << length;
+      }
+  };
+
+  "source_length_assign"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      string_type text{std::string_view{"keep"}};
+      expect(throws<std::length_error>([&text, &view] { text.assign(view); })) << "assign view, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed after assign view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.assign(source.begin(), source.end()); }))
+        << "assign range, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed after assign range, length " << length;
+      }
+  };
+
+  "source_length_fits"_test = []
+  {
+    std::string source;
+    source.resize(20u, 'x');
+    string_type const text{std::string_view{source}};
+    expect(text.size() == 20u) << "size " << unsigned(text.size());
+  };
+
+  "source_length_append_insert_replace"_test = []
+  {
+    for(std::size_t const length: {std::size_t{255u}, std::size_t{258u}, std::size_t{300u}})
+      {
+      std::string source;
+      source.resize(length, 'x');
+      std::string_view const view{source};
+      string_type text{std::string_view{"keep"}};
+      expect(throws<std::length_error>([&text, &view] { text.append(view); })) << "append view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.append(source.begin(), source.end()); }))
+        << "append range, length " << length;
+      expect(throws<std::length_error>([&text, &view] { text.insert(1u, view); })) << "insert view, length " << length;
+      expect(throws<std::length_error>([&text, &source] { text.insert(1u, source.begin(), source.end()); }))
+        << "insert range, length " << length;
+      expect(throws<std::length_error>([&text, &view] { text.replace(1u, 2u, view); }))
+        << "replace view, length " << length;
+      expect(text.view() == std::string_view{"keep"}) << "text changed, length " << length;
+      }
+  };
+
+  // the source fits in size_type, the sum with the current length does not
+  "new_length_sum"_test = []
+  {
+    std::string source;
+    source.resize(250u, 'x');
+    std::string_view const view{source};
+    std::string start;
+    start.resize(20u, 'k');
+    std::string_view const start_view{start};
+    string_type text{start_view};
+    expect(throws<std::length_error>([&text, &view] { text.append(view); })) << "append view 20 + 250";
+    expect(throws<std::length_error>([&text] { text.append(string_type::size_type{250u}, 'x'); }))
+      << "append fill 20 + 250";
+    expect(throws<std::length_error>([&text, &view] { text.insert(1u, view); })) << "insert view 20 + 250";
+    expect(throws<std::length_error>([&text] { text.insert(1u, string_type::size_type{250u}, 'x'); }))
+      << "insert fill 20 + 250";
+    expect(throws<std::length_error>([&text, &view] { text.replace(1u, 2u, view); })) << "replace view 20 - 2 + 250";
+    expect(text.view() == start_view) << "text changed, size " << unsigned(text.size());
+  };
+};
+
+// regression: assignment from the own text of a string on the heap released the heap before the copy
+static ut::suite string_self_assign_heap = []
+{
+  using namespace ut;
+  using string_type = small_vectors::string;
+
+  "self_assign_after_reserve"_test = []
+  {
+    string_type text{std::string_view{"1234"}};
+    text.reserve(200u);
+    string_type const & alias{text};
+    text = alias;
+    expect(text.view() == std::string_view{"1234"}) << "text after self assign: " << text.view();
+  };
+
+  "assign_own_view_after_reserve"_test = []
+  {
+    string_type text{std::string_view{"1234"}};
+    text.reserve(200u);
+    text = text.view().substr(1u);
+    expect(text.view() == std::string_view{"234"}) << "text after assign of own view: " << text.view();
+  };
+};
+
+// regression: the length with the terminator wrapped to 0 in size_type, so a fill of the largest length passed the
+// capacity check and wrote past the buffer
+static ut::suite static_string_fill_length = []
+{
+  using namespace ut;
+  using string_type = small_vectors::static_string<32>;
+  using size_type = string_type::size_type;
+  static_assert(std::same_as<uint8_t, size_type>);
+
+  "fill_length_construct"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    expect(throws<std::length_error>([] { string_type const text(largest, 'x'); }))
+      << "constructor (count, ch), count " << unsigned(largest);
+  };
+
+  "fill_length_assign"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    string_type text{std::string_view{"keep"}};
+    expect(throws<std::length_error>([&text] { text.assign(largest, 'x'); }))
+      << "assign (count, ch), count " << unsigned(largest);
+    expect(text.view() == std::string_view{"keep"}) << "text changed after assign: " << text.view();
+  };
+
+  "fill_length_resize"_test = []
+  {
+    constexpr size_type largest{std::numeric_limits<size_type>::max()};
+    string_type text{std::string_view{"keep"}};
+    expect(throws<std::length_error>([&text] { text.resize(largest); })) << "resize, size " << unsigned(largest);
+    expect(throws<std::length_error>([&text] { text.resize(largest, 'x'); }))
+      << "resize with a character, size " << unsigned(largest);
+    expect(text.view() == std::string_view{"keep"}) << "text changed after resize: " << text.view();
+  };
+};
+
+// regression: replace with a count past the end of the string did not stop at the end as std::basic_string::replace
+static ut::suite string_replace_count_past_end = []
+{
+  using namespace ut;
+
+  auto const check = []<typename string_type>()
+  {
+    using size_type = typename string_type::size_type;
+    for(size_type const count: {size_type{4u}, size_type{10u}, string_type::npos})
+      {
+      std::string expected{"abcdef"};
+      expected.replace(2u, std::size_t{count}, "XY");
+      string_type text{std::string_view{"abcdef"}};
+      text.replace(2u, count, std::string_view{"XY"});
+      expect(text.view() == std::string_view{expected})
+        << "replace view, count " << std::size_t{count} << ": " << text.view() << " expected " << expected;
+
+      std::string expected_fill{"abcdef"};
+      expected_fill.replace(2u, std::size_t{count}, 3u, 'z');
+      string_type text_fill{std::string_view{"abcdef"}};
+      text_fill.replace(2u, count, 3u, 'z');
+      expect(text_fill.view() == std::string_view{expected_fill})
+        << "replace fill, count " << std::size_t{count} << ": " << text_fill.view() << " expected " << expected_fill;
+      }
+  };
+
+  "replace_count_past_end_small_string"_test = [check] { check.template operator()<small_vectors::string>(); };
+  "replace_count_past_end_static_string"_test
+    = [check] { check.template operator()<small_vectors::static_string<32>>(); };
+};

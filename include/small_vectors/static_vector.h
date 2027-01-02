@@ -24,10 +24,17 @@
 #include <small_vectors/detail/uninitialized_constexpr.h>
 #include <small_vectors/detail/vector_storage.h>
 #include <small_vectors/detail/vector_func.h>
+#include <small_vectors/exceptdecl/nothrow_emplace.h>
+#include <small_vectors/exceptdecl/nothrow_emplace_back.h>
+#include <small_vectors/exceptdecl/nothrow_insert.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_default_constructible.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 using detail::vector_outcome_e;
 using detail::vector_tune_e;
@@ -54,7 +61,9 @@ static_vector : public conditional_trivial_reloc_base<V>
 
   static constexpr bool support_reallocation() noexcept { return false; }
 
-  detail::static_vector_storage<value_type, capacity_> storage_;
+  using storage_type = detail::static_vector_storage<value_type, capacity_>;
+
+  storage_type storage_;
 
   [[nodiscard]]
   static inline constexpr auto capacity() noexcept -> size_type
@@ -96,7 +105,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector(static_vector && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  constexpr static_vector(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires(std::move_constructible<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
@@ -117,11 +126,22 @@ static_vector : public conditional_trivial_reloc_base<V>
     storage_.construct_copy(rh.storage_);
     }
 
+  ///\brief Constructs the vector from the elements of [first, last) like std::vector
+  ///\details random access iterators insert all elements at once, other input iterators append them one by one; the
+  ///         constructor delegates to the default one, so when an element throws the destructor destroys the elements
+  ///         appended before it
+  ///\throws std::bad_alloc when the elements do not fit in the capacity, or the exception of the construction of an
+  ///        element
   template<std::input_iterator InputIt>
-  constexpr static_vector(InputIt first, InputIt last)
+  constexpr static_vector(InputIt first, InputIt last) : static_vector()
     {
-    auto res{detail::insert(*this, end(), first, last)};
-    detail::handle_error(res);
+    if constexpr(concepts::random_access_iterator<InputIt>)
+      {
+      auto res{detail::insert(*this, end(), first, last)};
+      detail::handle_error(res);
+      }
+    else
+      detail::append_input_range(*this, std::move(first), std::move(last));
     }
 
   // static_vector is address independant which means it is trivialy copyable for trivially_copyable<value_type>
@@ -133,14 +153,16 @@ static_vector : public conditional_trivial_reloc_base<V>
     requires concepts::trivially_copyable<value_type>
   = default;
 
-  constexpr static_vector & operator=(static_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  constexpr static_vector &
+    operator=(static_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     requires(std::movable<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
     }
 
-  constexpr static_vector & operator=(static_vector const & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
+  constexpr static_vector &
+    operator=(static_vector const & rh) noexcept(std::is_nothrow_copy_constructible_v<value_type>)
     requires(std::copyable<value_type> && !concepts::trivially_copyable<value_type>)
     {
     storage_.assign_copy(rh.storage_);
@@ -221,9 +243,7 @@ static_vector : public conditional_trivial_reloc_base<V>
     }
 
   template<vector_tune_e tune = vector_tune_e::checked, typename... Args>
-  inline constexpr auto emplace_back(Args &&... args) noexcept(
-    tune == vector_tune_e::unchecked || noexcept(detail::emplace_back(*this, std::forward<Args>(args)...))
-  )
+  inline constexpr auto emplace_back(Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<value_type, Args...>)
     {
     if constexpr(tune == vector_tune_e::checked)
       return detail::emplace_back(*this, std::forward<Args>(args)...);
@@ -231,11 +251,12 @@ static_vector : public conditional_trivial_reloc_base<V>
       return detail::emplace_back_unchecked(*this, std::forward<Args>(args)...);
     }
 
+  ///\brief Appends a new element to the end of the container
+  ///\throws std::bad_alloc when the container is full, the container stays unchanged;
+  ///        the standalone emplace_back( vector, args ... ) returns \ref vector_outcome_e::out_of_storage instead
   template<typename T>
-  inline constexpr void push_back(T && value) noexcept(noexcept(detail::emplace_back(*this, std::forward<T>(value))))
-    {
-    detail::emplace_back(*this, std::forward<T>(value));
-    }
+  inline constexpr void push_back(T && value)
+    { detail::handle_error(detail::emplace_back(*this, std::forward<T>(value))); }
 
   inline constexpr auto front() const noexcept [[clang::lifetimebound]] -> value_type const &
     { return detail::front(*this); }
@@ -265,17 +286,16 @@ static_vector : public conditional_trivial_reloc_base<V>
   inline constexpr void pop_back() noexcept { detail::pop_back(*this); }
 
   template<concepts::random_access_iterator source_iterator>
-  inline constexpr auto insert(iterator itpos, source_iterator itbeg, source_iterator itend) noexcept(
-    noexcept(detail::insert(*this, itpos, itbeg, itend))
-  ) -> vector_outcome_e
+  inline constexpr auto insert(
+    iterator itpos, source_iterator itbeg, source_iterator itend
+  ) noexcept(exceptdecl::nothrow_insert<value_type, std::iter_reference_t<source_iterator>>) -> vector_outcome_e
     {
     return detail::insert(*this, itpos, itbeg, itend);
     }
 
   template<vector_tune_e tune = vector_tune_e::checked, typename... Args>
-  inline constexpr auto emplace(iterator itpos, Args &&... args) noexcept(
-    tune == vector_tune_e::unchecked || noexcept(detail::emplace(*this, itpos, std::forward<Args>(args)...))
-  )
+  inline constexpr auto
+    emplace(iterator itpos, Args &&... args) noexcept(exceptdecl::nothrow_emplace<value_type, Args...>)
     {
     if constexpr(tune == vector_tune_e::checked)
       return detail::emplace(*this, itpos, std::forward<Args>(args)...);
@@ -283,8 +303,9 @@ static_vector : public conditional_trivial_reloc_base<V>
       return detail::emplace_unchecked(*this, itpos, std::forward<Args>(args)...);
     }
 
-  inline constexpr auto resize(size_type new_size) noexcept(noexcept(detail::resize(*this, new_size)))
-    -> vector_outcome_e
+  inline constexpr auto
+    resize(size_type new_size) noexcept(exceptdecl::nothrow_relocatable_default_constructible<value_type>)
+      -> vector_outcome_e
     {
     return detail::resize(*this, new_size);
     }
@@ -296,7 +317,9 @@ static_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr void set_size_priv_(size_type pos_ix) noexcept { storage_.size_ = pos_ix; }
 
-  inline constexpr void swap(static_vector & b) noexcept { storage_.swap(b.storage_); }
+  inline constexpr void swap(static_vector & b) noexcept(exceptdecl::nothrow_range_swappable<value_type>)
+    requires std::movable<value_type>
+    { storage_.swap(b.storage_); }
   };
 
 // always relocatable after move
@@ -305,6 +328,11 @@ consteval bool adl_decl_trivially_destructible_after_move(static_vector<V, N> co
   {
   return true;
   }
+
+// the elements stay in the object without a pointer into it, so the vector relocates by memory when they do
+template<concepts::vector_constraints V, uint64_t N>
+consteval bool adl_decl_trivially_relocatable(static_vector<V, N> const *)
+  { return concepts::is_trivially_relocatable<V>; }
 
 namespace concepts
   {
@@ -461,9 +489,8 @@ inline constexpr auto resize(static_vector<V, N> & vec, typename static_vector<V
 ///\warning this is unchecked version, insertion into full container is undefined behavior
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::unchecked)
-inline constexpr void emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(
-  noexcept(detail::emplace_back_unchecked(vec, std::forward<Args>(args)...))
-)
+inline constexpr void
+  emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<V, Args...>)
   {
   detail::emplace_back_unchecked(vec, std::forward<Args>(args)...);
   }
@@ -473,25 +500,21 @@ inline constexpr void emplace_back(static_vector<V, N> & vec, Args &&... args) n
 ///         else it returns \ref static_vector_outcome_e::no_error
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::checked)
-inline constexpr vector_outcome_e emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(
-  noexcept(detail::emplace_back(vec, std::forward<Args>(args)...))
-)
-  {
-  return detail::emplace_back(vec, std::forward<Args>(args)...);
-  }
+inline constexpr vector_outcome_e
+  emplace_back(static_vector<V, N> & vec, Args &&... args) noexcept(exceptdecl::nothrow_emplace_back<V, Args...>)
+  { return detail::emplace_back(vec, std::forward<Args>(args)...); }
 
+///\brief Appends a new element to the end of the container
+///\throws std::bad_alloc when the container is full, the container stays unchanged
 template<typename V, uint64_t N, typename T>
-inline constexpr void
-  push_back(static_vector<V, N> & vec, T && value) noexcept(noexcept(detail::emplace_back(vec, std::forward<T>(value))))
-  {
-  detail::emplace_back(vec, std::forward<T>(value));
-  }
+inline constexpr void push_back(static_vector<V, N> & vec, T && value)
+  { vec.push_back(std::forward<T>(value)); }
 
 template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, typename... Args>
   requires(tune == vector_tune_e::unchecked)
 inline constexpr void emplace(
   static_vector<V, N> & vec, typename static_vector<V, N>::iterator itpos, Args &&... args
-) noexcept(noexcept(detail::emplace_unchecked(vec, itpos, std::forward<Args>(args)...)))
+) noexcept(exceptdecl::nothrow_emplace<V, Args...>)
   {
   detail::emplace_unchecked(vec, itpos, std::forward<Args>(args)...);
   }
@@ -500,7 +523,7 @@ template<vector_tune_e tune = vector_tune_e::checked, typename V, uint64_t N, ty
   requires(tune == vector_tune_e::checked)
 inline constexpr vector_outcome_e emplace(
   static_vector<V, N> & vec, typename static_vector<V, N>::iterator itpos, Args &&... args
-) noexcept(noexcept(detail::emplace(vec, itpos, std::forward<Args>(args)...)))
+) noexcept(exceptdecl::nothrow_emplace<V, Args...>)
   {
   return detail::emplace(vec, itpos, std::forward<Args>(args)...);
   }
@@ -536,8 +559,9 @@ inline constexpr vector_outcome_e split_by_half(
 ) noexcept(std::is_nothrow_move_constructible_v<V>)
   {
   using size_type = typename static_vector<V, N1>::size_type;
-  auto half = static_cast<size_type>(size(vec1) >> 1);
-  if(free_space(vec2) >= half)
+  // the unchecked version moves the upper half, rounded up for an odd size
+  auto const move_count{static_cast<size_type>(size(vec1) - (size(vec1) >> 1u))};
+  if(free_space(vec2) >= move_count)
     {
     split_by_half<vector_tune_e::unchecked>(vec1, vec2);
     return vector_outcome_e::no_error;
@@ -545,4 +569,4 @@ inline constexpr vector_outcome_e split_by_half(
   else
     return vector_outcome_e::out_of_storage;
   }
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

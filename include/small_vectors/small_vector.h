@@ -24,18 +24,22 @@
 #include <small_vectors/detail/vector_func.h>
 #include <small_vectors/detail/adapter_iterator.h>
 #include <small_vectors/detail/conditional_trivial_reloc_base.h>
+#include <small_vectors/exceptdecl/nothrow_range_swappable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable.h>
+#include <small_vectors/exceptdecl/nothrow_relocatable_or_copyable.h>
+#include <small_vectors/exceptdecl/nothrow_small_vector_swappable.h>
 
 #include <span>
 #include <initializer_list>
 #include <cassert>
 
-namespace small_vectors::inline v3_3::detail
+namespace small_vectors::inline v5_0::detail
   {
 template<typename value_type, typename size_type>
 inline constexpr void sv_deallocate(value_type * p, size_type count) noexcept;
-  }  // namespace small_vectors::inline v3_3::detail
+  }  // namespace small_vectors::inline v5_0::detail
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 using detail::vector_outcome_e;
 
@@ -111,16 +115,27 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr small_vector() noexcept = default;
 
-  constexpr explicit small_vector(size_type count) noexcept(noexcept(detail::resize(*this, count)))
+  constexpr explicit small_vector(size_type count)
     {
-    detail::resize(*this, count);
+    auto res{detail::resize(*this, count)};
+    detail::handle_error(res);
     }
 
+  ///\brief Constructs the vector from the elements of [first, last) like std::vector
+  ///\details random access iterators insert all elements at once, other input iterators append them one by one; the
+  ///         constructor delegates to the default one, so when an element throws the destructor destroys the elements
+  ///         appended before it and releases the memory
+  ///\throws std::bad_alloc when the memory can not be allocated, or the exception of the construction of an element
   template<std::input_iterator InputIt>
-  constexpr small_vector(InputIt first, InputIt last)
+  constexpr small_vector(InputIt first, InputIt last) : small_vector()
     {
-    auto res{detail::insert(*this, end(), first, last)};
-    detail::handle_error(res);
+    if constexpr(concepts::random_access_iterator<InputIt>)
+      {
+      auto res{detail::insert(*this, end(), first, last)};
+      detail::handle_error(res);
+      }
+    else
+      detail::append_input_range(*this, std::move(first), std::move(last));
     }
 
   constexpr small_vector(std::initializer_list<value_type> init)
@@ -129,12 +144,13 @@ small_vector : public conditional_trivial_reloc_base<V>
     detail::handle_error(res);
     }
 
-  constexpr small_vector(small_vector && rh) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+  constexpr small_vector(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     {
     storage_.construct_move(std::move(rh.storage_));
     }
 
-  constexpr auto operator=(small_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>) -> small_vector &
+  constexpr auto operator=(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
+    -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
     return *this;
@@ -159,7 +175,7 @@ small_vector : public conditional_trivial_reloc_base<V>
     return *this;
     }
 
-  constexpr auto assign(small_vector && rh) noexcept(std::is_nothrow_move_assignable_v<value_type>)
+  constexpr auto assign(small_vector && rh) noexcept(exceptdecl::nothrow_relocatable_or_copyable<value_type>)
     [[clang::lifetimebound]] -> small_vector &
     {
     storage_.assign_move(std::move(rh.storage_));
@@ -168,9 +184,7 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   ///\warning copy assignment may throw always, for dynamic as there is no other way to signalize allocation error
   template<uint64_t M>
-  constexpr auto
-    assign(small_vector<value_type, size_type, M> const & rh) noexcept(std::is_nothrow_copy_assignable_v<value_type>)
-      [[clang::lifetimebound]] -> small_vector &
+  constexpr auto assign(small_vector<value_type, size_type, M> const & rh) [[clang::lifetimebound]] -> small_vector &
     {
     storage_.assign_copy(rh.storage_);
     return *this;
@@ -342,7 +356,7 @@ small_vector : public conditional_trivial_reloc_base<V>
     auto ix{std::distance(cbegin(), itpos)};
     auto res = detail::emplace(*this, itpos, std::forward<Args>(args)...);
     detail::handle_error(res);
-    return detail::tied_to(*this, std::next(begin(), ix));
+    return small_vectors::tied_to(*this, std::next(begin(), ix));
     }
 
   inline constexpr void reserve(size_type new_cap)
@@ -373,7 +387,9 @@ small_vector : public conditional_trivial_reloc_base<V>
 
   inline constexpr auto shrink_to_fit() -> vector_outcome_e { return detail::shrink_to_fit(*this); }
 
-  inline constexpr void swap(small_vector & b) noexcept { storage_.swap(b.storage_); }
+  inline constexpr void swap(small_vector & b) noexcept(exceptdecl::nothrow_small_vector_swappable<value_type, N>)
+    requires std::movable<value_type>
+    { storage_.swap(b.storage_); }
   };
 
 // always relocatable after move
@@ -382,6 +398,11 @@ consteval bool adl_decl_trivially_destructible_after_move(small_vector<V, S, N> 
   {
   return true;
   }
+
+// without a buffer only the pointer to the storage moves; with a buffer the elements relocate by memory or not
+template<typename V, std::unsigned_integral S, uint64_t N>
+consteval bool adl_decl_trivially_relocatable(small_vector<V, S, N> const *)
+  { return N == 0u or concepts::is_trivially_relocatable<V>; }
 
 template<typename V, std::unsigned_integral S, uint64_t N>
 small_vector(small_vector<V, S, N> &&) -> small_vector<V, S, N>;
@@ -451,9 +472,7 @@ template<typename V, typename S, uint64_t N>
 [[nodiscard]]
 inline constexpr auto free_space(small_vector<V, S, N> const & vec) noexcept ->
   typename small_vector<V, S, N>::size_type
-  {
-  return vec.free_space();
-  }
+  { return detail::free_space(vec); }
 
 template<concepts::same_as_small_vector small_vector_type>
 [[nodiscard]]
@@ -582,4 +601,4 @@ inline constexpr auto shrink_to_fit(small_vector<V, S, N> & vec) -> vector_outco
   {
   return vec.shrink_to_fit();
   }
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

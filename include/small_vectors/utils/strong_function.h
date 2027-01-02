@@ -3,7 +3,7 @@
 #include <utility>
 #include <type_traits>
 
-namespace small_vectors::inline v3_3::utils
+namespace small_vectors::inline v5_0::utils
   {
 template<typename Tag, typename X>
 struct strong_function;  // undefined
@@ -20,7 +20,7 @@ struct strong_function<Tag, ret_type(args_type...)>
     }
 
   template<typename... fargs_type>
-  auto operator()(fargs_type &&... args) const noexcept(noexcept(callable_(std::forward<fargs_type>(args)...)))
+  auto operator()(fargs_type &&... args) const
     {
     return callable_(std::forward<fargs_type>(args)...);
     }
@@ -31,4 +31,4 @@ struct strong_function<Tag, ret_type(args_type...)>
 template<typename Tag, class ret_type, class... args_type>
 strong_function(Tag, ret_type (*)(args_type...)) -> strong_function<Tag, ret_type(args_type...)>;
 
-  }  // namespace small_vectors::inline v3_3::utils
+  }  // namespace small_vectors::inline v5_0::utils

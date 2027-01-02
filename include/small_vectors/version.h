@@ -4,7 +4,7 @@
 
 #pragma once
 
-#define SMALL_VECTORS_VERSION "4.0.0"
+#define SMALL_VECTORS_VERSION "5.0.0"
 
 #ifdef __clang__
 #define small_vectors_clang_do_pragma(x) _Pragma(#x)

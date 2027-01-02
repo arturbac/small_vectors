@@ -3,7 +3,7 @@
 // SPDX-PackageHomePage: https://github.com/arturbac/small_vectors
 #pragma once
 
-#include <small_vectors/detail/lifetime.h>
+#include <small_vectors/lifetime.h>
 #include <cstddef>
 #include <new>
 #include <utility>
@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <cstring>
 
-namespace small_vectors::inline v3_3
+namespace small_vectors::inline v5_0
   {
 namespace concepts
   {
@@ -46,14 +46,16 @@ namespace inclass_storage
   template<concepts::same_as_inclass_storage storage_type>
   constexpr auto ptr(storage_type & store [[clang::lifetimebound]]) noexcept -> typename storage_type::value_type *
     {
-    return detail::tied_to(store, std::launder(reinterpret_cast<typename storage_type::value_type *>(&store.data[0])));
+    return small_vectors::tied_to(
+      store, std::launder(reinterpret_cast<typename storage_type::value_type *>(&store.data[0]))
+    );
     }
 
   template<concepts::same_as_inclass_storage storage_type>
   constexpr auto ptr(storage_type const & store [[clang::lifetimebound]]) noexcept ->
     typename storage_type::value_type const *
     {
-    return detail::tied_to(
+    return small_vectors::tied_to(
       store, std::launder(reinterpret_cast<typename storage_type::value_type const *>(&store.data[0]))
     );
     }
@@ -95,6 +97,10 @@ namespace inclass_storage
     return storage;
     }
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#endif
   template<concepts::same_as_inclass_storage storage_type>
     requires std::copy_constructible<typename storage_type::value_type>
   constexpr auto copy_construct(
@@ -133,7 +139,10 @@ namespace inclass_storage
     {
     if(&that != &other)
       {
-      if constexpr(std::is_trivially_copy_assignable_v<typename storage_type::value_type>)
+      if constexpr(
+        std::is_trivially_copy_assignable_v<typename storage_type::value_type>
+        and std::is_trivially_destructible_v<typename storage_type::value_type>
+      )
         std::memcpy(&that, &other, sizeof(typename storage_type::value_type));
       else
         *ptr(that) = *ptr(other);
@@ -149,13 +158,19 @@ namespace inclass_storage
     {
     if(&that != &other)
       {
-      if constexpr(std::is_trivially_move_assignable_v<typename storage_type::value_type>)
+      if constexpr(
+        std::is_trivially_move_assignable_v<typename storage_type::value_type>
+        and std::is_trivially_destructible_v<typename storage_type::value_type>
+      )
         std::memcpy(&that, &other, sizeof(typename storage_type::value_type));
       else
         *ptr(that) = std::move(*ptr(other));
       }
     }
 
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
   }  // namespace inclass_storage
 
 template<
@@ -176,10 +191,10 @@ struct inclass_store_t
 
 private:
   constexpr auto ptr() noexcept [[clang::lifetimebound]] -> value_type *
-    { return detail::tied_to(*this, std::launder(reinterpret_cast<value_type *>(&store_.data[0]))); }
+    { return small_vectors::tied_to(*this, std::launder(reinterpret_cast<value_type *>(&store_.data[0]))); }
 
   constexpr auto ptr() const noexcept [[clang::lifetimebound]] -> value_type const *
-    { return detail::tied_to(*this, std::launder(reinterpret_cast<value_type const *>(&store_.data[0]))); }
+    { return small_vectors::tied_to(*this, std::launder(reinterpret_cast<value_type const *>(&store_.data[0]))); }
 
 public:
   constexpr inclass_store_t() noexcept(std::is_nothrow_default_constructible_v<value_type>)
@@ -215,7 +230,7 @@ public:
     {
     if(this != &other)
       {
-      if constexpr(std::is_trivially_copy_assignable_v<value_type>)
+      if constexpr(std::is_trivially_copy_assignable_v<value_type> and std::is_trivially_destructible_v<value_type>)
         store_ = other.store_;
       else
         *ptr() = *other.ptr();
@@ -229,12 +244,10 @@ public:
     {
     if(this != &other)
       {
-      if constexpr(not std::is_trivially_destructible_v<value_type>)
-        std::destroy_at(ptr());
-      if constexpr(std::is_trivially_move_assignable_v<value_type>)
+      if constexpr(std::is_trivially_move_assignable_v<value_type> and std::is_trivially_destructible_v<value_type>)
         store_ = other.store_;
       else
-        std::construct_at(ptr(), std::move(*other.ptr()));
+        *ptr() = std::move(*other.ptr());
       }
     return *this;
     }
@@ -265,4 +278,4 @@ public:
   constexpr auto operator->() const noexcept [[clang::lifetimebound]] -> value_type const * { return ptr(); }
   };
 
-  }  // namespace small_vectors::inline v3_3
+  }  // namespace small_vectors::inline v5_0

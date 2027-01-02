@@ -1,13 +1,18 @@
 #pragma once
 #include <small_vectors/version.h>
 #include <small_vectors/detail/vector_func.h>
+#include <small_vectors/detail/safe_buffers.h>
 #include <algorithm>
 #include <string_view>
 #include <iterator>
 #include <ranges>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
 #include <small_vectors/utils/static_call_operator.h>
 
-namespace small_vectors::inline v3_3::detail::string
+namespace small_vectors::inline v5_0::detail::string
   {
 struct static_string_tag
   {
@@ -38,6 +43,18 @@ inline constexpr void storage_cleanup(storage_type & storage) noexcept
 
 inline constexpr bool null_terminate_string = true;
 inline constexpr uint8_t null_termination = null_terminate_string ? 1u : 0u;
+
+//-------------------------------------------------------------------------------------------------------------------
+/// \returns new dynamic storage for \p capacity characters
+/// \throws std::bad_alloc when the allocation fails, before the caller changes the string
+template<typename char_type, typename size_type>
+inline constexpr auto allocate_or_throw(size_type capacity) -> storage_context_t<char_type, size_type>
+  {
+  storage_context_t new_space{sv_allocate<char_type>(capacity)};
+  if(new_space.data == nullptr) [[unlikely]]
+    throw std::bad_alloc{};
+  return new_space;
+  }
 
 //-------------------------------------------------------------------------------------------------------------------
 template<typename char_type>
@@ -115,9 +132,10 @@ struct shrink_to_fit_t
         if(optimal_capacity != storage.capacity())
           {
           auto old_strage_data{storage.data()};
-          storage_context_t new_space{sv_allocate<char_type>(optimal_capacity)};
+          storage_context_t new_space{allocate_or_throw<char_type>(optimal_capacity)};
           small_vectors_clang_unsafe_buffer_usage_begin  //
             uninitialized_copy(old_strage_data, old_strage_data + storage.size_, new_space.data);
+          cond_null_terminate(new_space.data, storage.size_);
           small_vectors_clang_unsafe_buffer_usage_end  //
             storage_context_t old_storage{storage.exchange_priv_(new_space, storage.size_)};
           assert(old_storage.data != nullptr);
@@ -145,6 +163,30 @@ struct shrink_to_fit_t
 inline constexpr shrink_to_fit_t shrink_to_fit;
 
 //-------------------------------------------------------------------------------------------------------------------
+///\brief converts the length of a source range to size_type, the length with the null termination must fit in it
+///\throws std::length_error when it does not fit, a plain cast would truncate the length before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_source_size(std::integral auto count) -> size_type
+  {
+  if(std::cmp_greater(count, std::numeric_limits<size_type>::max() - null_termination)) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(count);
+  }
+
+///\brief new length of the string from the kept and the added length, the length with the null termination must fit
+/// in size_type
+///\throws std::length_error when it does not fit, a sum in size_type would wrap before the capacity check
+template<typename size_type>
+[[nodiscard]]
+inline constexpr auto checked_new_size(size_type kept, size_type added) -> size_type
+  {
+  if(added > std::numeric_limits<size_type>::max() - null_termination - kept) [[unlikely]]
+    throw std::length_error{"Out of buffer space"};
+  return size_type(kept + added);
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
 template<detail_concepts::vector_storage vector_storage>
 struct uninitialized_construct_t
   {
@@ -158,14 +200,14 @@ struct uninitialized_construct_t
 
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type const raw_size = sz + null_termination;
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
     if(storage.buffered_capacity < raw_size) [[unlikely]]  // optimise for small buffered strings
       {
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto last = uninitialized_fn(new_space.data);
         cond_null_terminate(last);
         storage.data_ = new_space;
@@ -208,23 +250,25 @@ struct uninitialized_assign_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type const raw_size = sz + null_termination;
+    static_assert(
+      std::is_nothrow_invocable_v<lambda const &, char_type *>,
+      "uninitialized_fn must not throw, the old dynamic buffer is released after it"
+    );
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
+    // the source can point into the old dynamic buffer (s = s, a view of s), it is released after the copy
+    typename vector_storage::storage_context_type released_storage{};
     if constexpr(vector_storage::supports_reallocation)
       if(raw_size <= vector_storage::buffered_capacity && storage.active_ == small_vector_storage_type::dynamic)
         [[unlikely]]
-        {
-        storage_context_t old_storage{storage.switch_static_priv_()};
-        if(old_storage.data != nullptr)
-          sv_deallocate(old_storage);
-        }
+        released_storage = storage.switch_static_priv_();
 
     if(storage.capacity() < raw_size) [[unlikely]]  // optimise for small buffered strings
       {
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto last = uninitialized_fn(new_space.data);
         cond_null_terminate(last);
         // deallocate old space
@@ -242,6 +286,9 @@ struct uninitialized_assign_t
       cond_null_terminate(last);
       }
     storage.size_ = sz;
+    if constexpr(vector_storage::supports_reallocation)
+      if(released_storage.data != nullptr) [[unlikely]]
+        sv_deallocate(released_storage);
     }
   };
 
@@ -273,7 +320,7 @@ struct copy_construct_t
     {
     using size_type = typename vector_storage::size_type;
     return uninitialized_construct<vector_storage>(
-      static_cast<size_type>(std::ranges::distance(first, last)),
+      checked_source_size<size_type>(std::ranges::distance(first, last)),
       [&first, &last](auto * data) noexcept { return uninitialized_copy(first, last, data); }
     );
     }
@@ -292,7 +339,7 @@ struct assign_copy_t
     using size_type = typename vector_storage::size_type;
     uninitialized_assign(
       storage,
-      static_cast<size_type>(std::ranges::distance(first, last)),
+      checked_source_size<size_type>(std::ranges::distance(first, last)),
       [&first, &last](auto * data) noexcept { return uninitialized_copy(first, last, data); }
     );
     }
@@ -383,7 +430,7 @@ struct reserve_t
       if constexpr(vector_storage::supports_reallocation)
         {
         auto new_capacity{growth<char_type>(raw_size)};
-        storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+        storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
         auto first{storage.data()};
         small_vectors_clang_unsafe_buffer_usage_begin  //
           auto last{first + storage.size_ + null_termination};
@@ -413,7 +460,7 @@ struct resize_and_overwrite_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type const raw_size = sz + null_termination;
+    size_type const raw_size = checked_source_size<size_type>(sz) + null_termination;
 
     if(raw_size <= storage.capacity())
       {
@@ -425,7 +472,7 @@ struct resize_and_overwrite_t
     else if constexpr(vector_storage::supports_reallocation)
       {
       auto new_capacity{growth<char_type>(raw_size)};
-      storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+      storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
       auto data{storage.data()};
       small_vectors_clang_unsafe_buffer_usage_begin  //
         uninitialized_copy(data, data + storage.size_, new_space.data);
@@ -523,8 +570,10 @@ struct replace_aux_t
 
     if(pos > storage.size_) [[unlikely]]
       throw std::out_of_range("index is out of range");
+    // like std::basic_string::replace, the replaced part ends at the end of the string
+    old_size = std::min<size_type>(old_size, storage.size_ - pos);
 
-    size_type str_new_size = storage.size_ - old_size + new_size;
+    size_type const str_new_size{checked_new_size<size_type>(storage.size_ - old_size, new_size)};
     size_type const raw_size = str_new_size + null_termination;
     if(raw_size <= storage.capacity())
       {
@@ -556,7 +605,7 @@ struct replace_aux_t
     else if constexpr(vector_storage::supports_reallocation)
       {
       size_type new_capacity{growth<char_type>(raw_size)};
-      storage_context_t new_space{sv_allocate<char_type>(new_capacity)};
+      storage_context_t new_space{allocate_or_throw<char_type>(new_capacity)};
       char_type * data{storage.data()};
 
       small_vectors_clang_unsafe_buffer_usage_begin  //
@@ -591,7 +640,7 @@ struct replace_copy_t
     {
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
-    size_type new_count{static_cast<size_type>(std::ranges::distance(first, last))};
+    size_type new_count{checked_source_size<size_type>(std::ranges::distance(first, last))};
     replace_aux(
       storage,
       pos,
@@ -675,7 +724,7 @@ struct insert_copy_t
     {
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
-    size_type count{static_cast<size_type>(std::ranges::distance(first, last))};
+    size_type count{checked_source_size<size_type>(std::ranges::distance(first, last))};
     replace_aux(
       storage,
       pos,
@@ -698,7 +747,7 @@ struct append_fill_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type new_size{static_cast<size_type>(storage.size_ + count)};
+    size_type const new_size{checked_new_size<size_type>(storage.size_, count)};
     resize_and_overwrite(
       storage,
       new_size,
@@ -724,8 +773,8 @@ struct append_copy_t
     {
     using char_type = typename vector_storage::value_type;
     using size_type = typename vector_storage::size_type;
-    size_type count{static_cast<size_type>(std::ranges::distance(first, last))};
-    size_type new_size{static_cast<size_type>(storage.size_ + count)};
+    size_type const count{checked_source_size<size_type>(std::ranges::distance(first, last))};
+    size_type const new_size{checked_new_size<size_type>(storage.size_, count)};
     resize_and_overwrite(
       storage,
       new_size,
@@ -767,6 +816,11 @@ struct erase_t
     using size_type = typename vector_storage::size_type;
     using char_type = typename vector_storage::value_type;
 
+    if constexpr(check_valid_element_access)
+      {
+      if(index > storage.size_) [[unlikely]]
+        report_invalid_element_access("erase index out of range ", storage.size_, index);
+      }
     count = std::min<size_type>(count, storage.size_ - index);
     size_type rpos = index + count;
     char_type * data{storage.data()};
@@ -797,5 +851,5 @@ struct pop_back_t
 
 inline constexpr pop_back_t pop_back;
 
-  }  // namespace small_vectors::inline v3_3::detail::string
+  }  // namespace small_vectors::inline v5_0::detail::string
 
