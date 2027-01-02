@@ -3,7 +3,8 @@
 // construction by move with a throwing copy, resize with a throwing default constructor, elements with a large
 // alignment, a failed allocation, relocation of a type marked as trivially relocatable, erase, the constructors with
 // a count, from iterators and from an initializer list, and the assignments of static_vector; elements that can only be
-// moved (swap, growth, construction and assignment by move, a throwing move).
+// moved (swap, growth, construction and assignment by move, a throwing move); the constructors from input iterators
+// that are not random access (std::list, std::forward_list, a stream, std::move_iterator).
 // The expected values come from std::vector and std::string.
 #include <small_vectors/small_vector.h>
 #include <small_vectors/static_vector.h>
@@ -13,8 +14,12 @@
 
 #include <concepts>
 #include <cstdint>
+#include <forward_list>
+#include <iterator>
+#include <list>
 #include <memory>
 #include <new>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -1006,6 +1011,177 @@ static boost::ut::suite vector_move_only_cases = []
         << "static_vector, throw at " << throw_at << ", alive after destruction " << move_only_throwing::alive;
       }
     expect(completed) << "static_vector: the swap did not complete";
+  };
+};
+
+// the constructor from iterators declares std::input_iterator like std::vector; the expected values come from
+// std::vector constructed from the same iterators
+static boost::ut::suite vector_input_iterator_constructor = []
+{
+  using namespace boost::ut;
+  using small_vectors::detail::small_vector_storage_type;
+
+  // counts 0 and 3 stay in the buffer of 4 elements, 10 goes to the heap
+  "list_constructor"_test = []
+  {
+    using vector_type = small_vectors::small_vector<int, uint32_t, 4u>;
+    for(int const count: {0, 3, 10})
+      {
+      std::vector<int> const values{make_values(5, count)};
+      std::list<int> const source{values.begin(), values.end()};
+      std::vector<int> const expected{source.begin(), source.end()};
+      vector_type const vec{source.begin(), source.end()};
+      expect(std::vector<int>{vec.begin(), vec.end()} == expected) << "count " << count << ", size " << vec.size();
+      auto const expected_storage{count > 4 ? small_vector_storage_type::dynamic : small_vector_storage_type::buffered};
+      expect(vec.active_storage() == expected_storage) << "count " << count << ": storage";
+      }
+    std::list<int> const source{1, 2, 3, 4, 5, 6};
+    std::vector<int> const expected{source.begin(), source.end()};
+    small_vectors::static_vector<int, 8u> const fixed{source.begin(), source.end()};
+    expect(std::vector<int>{fixed.begin(), fixed.end()} == expected) << "static_vector, size " << fixed.size();
+  };
+
+  "forward_list_constructor"_test = []
+  {
+    std::forward_list<int> const source{7, 8, 9, 10, 11, 12};
+    std::vector<int> const expected{source.begin(), source.end()};
+    small_vectors::small_vector<int, uint32_t, 4u> const vec{source.begin(), source.end()};
+    expect(std::vector<int>{vec.begin(), vec.end()} == expected) << "small_vector, size " << vec.size();
+    small_vectors::static_vector<int, 8u> const fixed{source.begin(), source.end()};
+    expect(std::vector<int>{fixed.begin(), fixed.end()} == expected) << "static_vector, size " << fixed.size();
+  };
+
+  "istream_iterator_constructor"_test = []
+  {
+    std::string const text{"4 8 15 16 23 42"};
+    std::istringstream expected_stream{text};
+    std::vector<int> const expected{std::istream_iterator<int>{expected_stream}, std::istream_iterator<int>{}};
+
+    std::istringstream small_stream{text};
+    small_vectors::small_vector<int, uint32_t, 4u> const vec{
+      std::istream_iterator<int>{small_stream}, std::istream_iterator<int>{}
+    };
+    expect(std::vector<int>{vec.begin(), vec.end()} == expected) << "small_vector, size " << vec.size();
+
+    std::istringstream static_stream{text};
+    small_vectors::static_vector<int, 8u> const fixed{
+      std::istream_iterator<int>{static_stream}, std::istream_iterator<int>{}
+    };
+    expect(std::vector<int>{fixed.begin(), fixed.end()} == expected) << "static_vector, size " << fixed.size();
+  };
+
+  // long texts own heap memory, a moved text leaves its source empty
+  "move_iterator_constructor_moves_elements"_test = []
+  {
+    auto const make_source = []
+    {
+      std::list<std::string> source;
+      for(char const letter: {'a', 'b', 'c', 'd', 'e', 'f'})
+        source.emplace_back(long_text(letter));
+      return source;
+    };
+    auto const count_empty = [](std::list<std::string> const & source)
+    {
+      int result{};
+      for(std::string const & text: source)
+        result += text.empty() ? 1 : 0;
+      return result;
+    };
+
+    std::list<std::string> small_source{make_source()};
+    std::vector<std::string> const expected{small_source.begin(), small_source.end()};
+    small_vectors::small_vector<std::string, uint32_t, 4u> const vec{
+      std::make_move_iterator(small_source.begin()), std::make_move_iterator(small_source.end())
+    };
+    expect(std::vector<std::string>{vec.begin(), vec.end()} == expected) << "small_vector, size " << vec.size();
+    expect(count_empty(small_source) == 6) << "small_vector: empty sources " << count_empty(small_source);
+
+    std::list<std::string> static_source{make_source()};
+    small_vectors::static_vector<std::string, 8u> const fixed{
+      std::make_move_iterator(static_source.begin()), std::make_move_iterator(static_source.end())
+    };
+    expect(std::vector<std::string>{fixed.begin(), fixed.end()} == expected) << "static_vector, size " << fixed.size();
+    expect(count_empty(static_source) == 6) << "static_vector: empty sources " << count_empty(static_source);
+
+    std::list<marked_counting> counted_source;
+    for(int index{}; index != 6; ++index)
+      counted_source.emplace_back(index);
+    marked_counting::copies = 0;
+    small_vectors::small_vector<marked_counting, uint32_t, 4u> const counted{
+      std::make_move_iterator(counted_source.begin()), std::make_move_iterator(counted_source.end())
+    };
+    expect(values_of(counted) == make_values(0, 6)) << "marked_counting, size " << counted.size();
+    expect(marked_counting::copies == 0) << "marked_counting: copies " << marked_counting::copies;
+    small_vectors::static_vector<marked_counting, 8u> const counted_fixed{
+      std::make_move_iterator(counted_source.begin()), std::make_move_iterator(counted_source.end())
+    };
+    expect(values_of(counted_fixed) == make_values(0, 6))
+      << "marked_counting static_vector, size " << counted_fixed.size();
+    expect(marked_counting::copies == 0) << "marked_counting static_vector: copies " << marked_counting::copies;
+  };
+
+  // the full static_vector reports the missing space as insert does, no element is left alive
+  "static_vector_over_capacity"_test = []
+  {
+    tracked::reset();
+      {
+      std::list<tracked> source;
+      for(int index{}; index != 10; ++index)
+        source.emplace_back(index);
+      using fixed_type = small_vectors::static_vector<tracked, 8u>;
+      expect(throws<std::bad_alloc>([&source] { fixed_type const fixed{source.begin(), source.end()}; }))
+        << "no std::bad_alloc";
+      expect(tracked::alive == 10) << "alive " << tracked::alive;
+      }
+    expect(tracked::alive == 0) << "alive after destruction " << tracked::alive;
+  };
+
+  // the copy of each element and each relocation by copy throws in turn; the constructed elements are destroyed and
+  // the memory is released (asan reports a leak)
+  "element_exception_leaves_nothing_alive"_test = []
+  {
+    tracked::reset();
+    std::list<tracked> source;
+    for(int index{}; index != 10; ++index)
+      source.emplace_back(index);
+
+    bool small_completed{};
+    for(int throw_at{}; throw_at != 200 and not small_completed; ++throw_at)
+      {
+      tracked::operations_left = throw_at;
+      try
+        {
+        small_vectors::small_vector<tracked, uint32_t, 4u> const vec{source.begin(), source.end()};
+        tracked::reset();
+        small_completed = true;
+        expect(values_of(vec) == make_values(0, 10)) << "small_vector, throw at " << throw_at;
+        }
+      catch(std::runtime_error const &)
+        {
+        }
+      tracked::reset();
+      expect(tracked::alive == 10) << "small_vector, throw at " << throw_at << ", alive " << tracked::alive;
+      }
+    expect(small_completed) << "small_vector: the construction did not complete";
+
+    bool static_completed{};
+    for(int throw_at{}; throw_at != 200 and not static_completed; ++throw_at)
+      {
+      tracked::operations_left = throw_at;
+      try
+        {
+        small_vectors::static_vector<tracked, 16u> const fixed{source.begin(), source.end()};
+        tracked::reset();
+        static_completed = true;
+        expect(values_of(fixed) == make_values(0, 10)) << "static_vector, throw at " << throw_at;
+        }
+      catch(std::runtime_error const &)
+        {
+        }
+      tracked::reset();
+      expect(tracked::alive == 10) << "static_vector, throw at " << throw_at << ", alive " << tracked::alive;
+      }
+    expect(static_completed) << "static_vector: the construction did not complete";
   };
 };
 

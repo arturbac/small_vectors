@@ -127,11 +127,22 @@ static_vector : public conditional_trivial_reloc_base<V>
     storage_.construct_copy(rh.storage_);
     }
 
+  ///\brief Constructs the vector from the elements of [first, last) like std::vector
+  ///\details random access iterators insert all elements at once, other input iterators append them one by one; the
+  ///         constructor delegates to the default one, so when an element throws the destructor destroys the elements
+  ///         appended before it
+  ///\throws std::bad_alloc when the elements do not fit in the capacity, or the exception of the construction of an
+  ///        element
   template<std::input_iterator InputIt>
-  constexpr static_vector(InputIt first, InputIt last)
+  constexpr static_vector(InputIt first, InputIt last) : static_vector()
     {
-    auto res{detail::insert(*this, end(), first, last)};
-    detail::handle_error(res);
+    if constexpr(concepts::random_access_iterator<InputIt>)
+      {
+      auto res{detail::insert(*this, end(), first, last)};
+      detail::handle_error(res);
+      }
+    else
+      detail::append_input_range(*this, std::move(first), std::move(last));
     }
 
   // static_vector is address independant which means it is trivialy copyable for trivially_copyable<value_type>

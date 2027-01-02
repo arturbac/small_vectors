@@ -13,6 +13,7 @@
 #include <new>
 #include <stdexcept>
 #include <cassert>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -567,6 +568,22 @@ inline constexpr auto push_back(
 ) noexcept(exceptdecl::nothrow_emplace_back_relocate<typename vector_type::value_type, T>)
   {
   return detail::emplace_back(vec, std::forward<T>(value));
+  }
+
+//-------------------------------------------------------------------------------------------------------------------
+///\brief Appends the elements of an input range one by one at the end, for iterators without random access whose
+///       count is not known in advance
+///\throws std::bad_alloc when there is no space left, as \ref handle_error; an exception of the construction of an
+///        element leaves the elements appended before it in the container (basic exception guarantee)
+template<typename vector_type, std::input_iterator source_iterator>
+  requires requires {
+    typename vector_type::value_type;
+    requires std::constructible_from<typename vector_type::value_type, std::iter_reference_t<source_iterator>>;
+  }
+inline constexpr void append_input_range(vector_type & vec, source_iterator first, source_iterator last)
+  {
+  for(; first != last; ++first)
+    handle_error(detail::emplace_back(vec, *first));
   }
 
 //-------------------------------------------------------------------------------------------------------------------

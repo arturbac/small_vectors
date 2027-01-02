@@ -120,11 +120,21 @@ small_vector : public conditional_trivial_reloc_base<V>
     detail::handle_error(res);
     }
 
+  ///\brief Constructs the vector from the elements of [first, last) like std::vector
+  ///\details random access iterators insert all elements at once, other input iterators append them one by one; the
+  ///         constructor delegates to the default one, so when an element throws the destructor destroys the elements
+  ///         appended before it and releases the memory
+  ///\throws std::bad_alloc when the memory can not be allocated, or the exception of the construction of an element
   template<std::input_iterator InputIt>
-  constexpr small_vector(InputIt first, InputIt last)
+  constexpr small_vector(InputIt first, InputIt last) : small_vector()
     {
-    auto res{detail::insert(*this, end(), first, last)};
-    detail::handle_error(res);
+    if constexpr(concepts::random_access_iterator<InputIt>)
+      {
+      auto res{detail::insert(*this, end(), first, last)};
+      detail::handle_error(res);
+      }
+    else
+      detail::append_input_range(*this, std::move(first), std::move(last));
     }
 
   constexpr small_vector(std::initializer_list<value_type> init)
